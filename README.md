@@ -1,0 +1,97 @@
+# Echo Easy
+
+**Record yourself in VRChat, and a clone of you keeps replaying it where you stood.** Free and open source.
+
+Echo Easy is a Unity editor tool for VRChat avatars. You pick how many clones you want and how long they loop, press a
+button, and upload. In VRChat you open the Action Menu, record a few seconds of yourself dancing or posing, and a copy of
+your avatar appears where you stood and keeps playing it back. Everyone in the instance sees it.
+
+No paid add-ons, no server, no account. If you can upload an avatar, you can do this.
+
+![The Echo Easy window](docs/window.png)
+
+## What it does
+
+- **Loop clones:** record yourself for a few seconds, and the clone replays that loop in place. Up to 7 clones (each Swap
+  button takes one of the menu's slots, and clones that carry SPS are limited to 4).
+- **Still clones:** each clone holds the pose you had when you placed it, for group shots with yourself. Cheap, so you get many.
+- **Swap places:** your body shows up at a clone's spot and the clone takes yours, then you swap back.
+- **You pick the trade-off:** more poses per second gives smoother motion, a longer loop records more, more clones put more
+  of you in the room. Four presets set it for you: *Longest loop*, *Most clones*, *Smoothest* and *Still poses*.
+- **Numbers before you upload:** *Quick check* measures your avatar so the window's estimate matches the real build, and
+  *Test build* checks the full setup against VRChat's limits.
+- **Your face stays alive:** the clone's face follows yours live (talking, blinking, expressions) when your avatar's face mesh
+  is set in its descriptor; the body is recorded.
+- **Countdown and indicator:** a 0 to 10 second countdown before recording, and a small light on your palm or in front of you
+  that shows the state.
+- **Easy to remove:** *Remove clones* takes everything Echo Easy added back off your avatar.
+- **SPS:** with the older VRCFury SPS (tested on VRCFury 1.1437), clones can carry your SPS parts. With SPS 3 (newer
+  VRCFury, tested 1.1544) the clones are added without them, and the window says so.
+
+## Requirements
+
+- A PC VRChat avatar with a humanoid rig, in a Unity project you can already upload from (Unity 2022.3).
+- VRChat Avatars SDK: tested with 3.10.5 to 3.10.7; also compiles on 3.7.6 to 3.10.0.
+- [VRCFury](https://vrcfury.com) (free). Tested with 1.1426, 1.1437 and 1.1544.
+
+## Install
+
+1. Download `EchoEasy-<version>.unitypackage` from [Releases](../../releases).
+2. **Work on a copy of your avatar:** back up the project, duplicate your avatar in the scene (Ctrl+D), and on the copy press
+   *Detach (Optional)* on its Pipeline Manager so it uploads as a new avatar.
+3. Double-click the package with your project open and press *Import*.
+
+## Use it
+
+1. **Tools > Echo Easy**, drag your avatar copy into *Your avatar*, press *Start*.
+2. Press *Quick check*, then a goal (*Longest loop* is a good first one).
+3. Press *Add clones to my avatar*, then *Test build*, wait for "Test build passed", save the scene and upload as usual.
+4. In VRChat: Action Menu > **Clones** > **Place 01**. After the countdown, move until the recording ends. Turn *Place 01* off to
+   remove the clone.
+
+**Filming tip:** other players don't see the indicator light, but your own camera and recordings do. Set
+*Clones > Settings > Indicator* to *Off* before you film.
+
+The full guide with every step is in [docs/guide.html](docs/guide.html) (download it and open it in a browser).
+
+## How it works
+
+Each clone is a second copy of your avatar's meshes on its own skeleton. For each of 21 humanoid bones (body, head, eyes),
+VRChat constraints take a snapshot of your pose many times a second while you record, then play those snapshots back in a
+loop, anchored where you stood. Everything runs inside your avatar's own animator: two synced bits per clone (a few more for swap and SPS)
+tell everyone's game when to record and when to play, and each player's game records your synced movement itself. No OSC, no external app.
+
+## Limits
+
+- **VRChat allows 2,000 constraints per avatar.** Every pose of every recorded bone uses one, so loop length × poses per
+  second × clones has to fit. A typical avatar gets about 10 seconds at 8 poses a second for one clone. The window shows the
+  numbers and won't let you go over.
+- **People who join later don't see a clone you already placed.** Place it again and they will.
+- **The clone's fingers** hold the shape they had when the recording started (the *Hands* option can record them, for a
+  shorter loop).
+- **Plain-mesh props** (some glasses, hats, held items), particles and lights are not on the clone. The window lists them.
+- **Very Poor rank:** clones are a lot of meshes and constraints, so friends may need *Show Avatar*.
+- **PC only.** Not for Quest or phones.
+- **Object names:** Echo Easy finds its own parts by name. Don't name your own objects `OCEchoRig`, `Echo..._Anchor` or
+  `EchoHUD...`, or   *Remove clones* and *Update clones* will treat them as clone parts.
+- **Optimizers:** *AAO Trace And Optimize* and *d4rkAvatarOptimizer* would take the clone rig apart, so the upload skips them
+  while clones are on.
+
+## Something wrong?
+
+Open a [GitHub issue](../../issues) with what you did and what happened. *Something wrong? Open the report folder* at the
+bottom of the Echo Easy window shows the tool's reports. **Read them before you post them:** they contain your avatar's name,
+object names, your settings, version numbers and error messages, which can include file paths from your PC. Attach only what
+you are happy to make public.
+
+## License and credit
+
+Apache License 2.0 ([LICENSE](LICENSE)). Use it, change it, share it, build on it, for free or commercial work.
+
+If you redistribute Echo Easy or a modified version, the license asks you to include a copy of the license and to carry over
+the attribution notices from the [NOTICE](NOTICE) file ("Echo Easy by NexRush") that apply to what you share (section 4). Clips and avatars you make with it need no credit, but a
+shout-out is always appreciated.
+
+Made by NexRush ([@nexrushvr on X](https://x.com/nexrushvr)). Built AI-assisted, end to end.
+
+Not affiliated with VRChat Inc. or VRCFury.
