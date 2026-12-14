@@ -94,6 +94,7 @@ public sealed class EchoEasyWindow : EditorWindow
         }
 
         if (cachedFor != root) { Invalidate(); cachedFor = root; }
+        if (ClampClones(settings)) { OCEcho.SaveSettings(settings); Invalidate(); }
         var estimate = cachedEstimate ?? (cachedEstimate = OCEcho.EstimateFor(root, settings));
         DrawGoals(settings, estimate);
         DrawResult(settings, estimate);
@@ -187,8 +188,8 @@ public sealed class EchoEasyWindow : EditorWindow
         if (s.kind == EchoEasySettings.CloneKind.Loop)
         {
             int rateIndex = Array.IndexOf(EchoGoals.Rates, s.posesPerSecond);
-            var rateLabels = EchoGoals.Rates.Select(r => new GUIContent(r + " poses/s")).ToList();
-            if (rateIndex < 0) { rateLabels.Add(new GUIContent(s.posesPerSecond + " poses/s")); rateIndex = rateLabels.Count - 1; }
+            var rateLabels = EchoGoals.Rates.Select(r => new GUIContent(RateLabel(r))).ToList();
+            if (rateIndex < 0) { rateLabels.Add(new GUIContent(RateLabel(s.posesPerSecond))); rateIndex = rateLabels.Count - 1; }
             float seconds = s.poses / (float)Math.Max(1, s.posesPerSecond);
             EditorGUI.BeginChangeCheck();
             int newIndex = EditorGUILayout.Popup(T.Rate, rateIndex, rateLabels.ToArray());
@@ -240,6 +241,11 @@ public sealed class EchoEasyWindow : EditorWindow
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("Clone body", EditorStyles.boldLabel);
         s.cloneBody = (GameObject)EditorGUILayout.ObjectField(T.Body, s.cloneBody, typeof(GameObject), true);
+        if (OCEcho.IsSelfBody(root, s.cloneBody))
+        {
+            EditorGUILayout.HelpBox("This is your own avatar or something inside it. Leave Clone body empty for clones that look like you. To play your recording on a different avatar, pick one that is not inside yours.", MessageType.Error);
+            if (GUILayout.Button("Clear clone body")) { s.cloneBody = null; GUI.changed = true; }
+        }
         if (s.cloneBody && s.swap.Take(s.clones).Any(x => x))
             EditorGUILayout.HelpBox("Swap needs your own body. Turn off 'Can swap' or clear the clone body.", MessageType.Warning);
 
@@ -261,7 +267,7 @@ public sealed class EchoEasyWindow : EditorWindow
 
         if (EditorGUI.EndChangeCheck())
         {
-            EditorUtility.SetDirty(s);
+            OCEcho.SaveSettings(s);
             lastTest = null;
             goalWhy = "";
             Invalidate();
@@ -299,6 +305,16 @@ public sealed class EchoEasyWindow : EditorWindow
         if (kept == 0) EditorGUILayout.LabelField("No pieces ticked: the clones carry no SPS.", EditorStyles.wordWrappedMiniLabel);
         EditorGUI.indentLevel--;
     }
+
+    internal static bool ClampClones(EchoEasySettings s)
+    {
+        if (s.clones <= EchoGoals.MaxClones) return false;
+        s.clones = EchoGoals.MaxClones;
+        return true;
+    }
+
+    internal static string RateLabel(int rate) => rate + " per second";
+    internal static string MenuLabel(string folder) => folder.Replace("/", " > ");
 
     internal static List<string> MenuFolders(GameObject root)
     {
@@ -347,7 +363,7 @@ public sealed class EchoEasyWindow : EditorWindow
         if (current.Length > 0 && !folders.Contains(current)) options.Add(current);
         options.Add("New folder...");
         int index = newFolder ? options.Count - 1 : current.Length == 0 ? 0 : options.IndexOf(current);
-        int picked = EditorGUILayout.Popup(T.Menu, index, options.Select(o => new GUIContent(o)).ToArray());
+        int picked = EditorGUILayout.Popup(T.Menu, index, options.Select(o => new GUIContent(MenuLabel(o))).ToArray());
         newFolder = picked == options.Count - 1;
         if (newFolder)
             s.menuFolder = EditorGUILayout.TextField(new GUIContent("New folder name", "A folder Echo makes in your Action Menu. Use / for a folder inside a folder, e.g. Fun/Echo."), current);

@@ -90,9 +90,12 @@ public static partial class OCEcho
             {
                 var picked = cfg.BodyObject;
                 if (!picked) throw Failed("the clone body is missing: pick it again in Tools > Echo Easy");
-                if (picked == root || root.transform.IsChildOf(picked.transform) || picked.transform.IsChildOf(root.transform))
-                    throw Failed("the clone body must be a different avatar, not this one or part of it");
+                if (IsSelfBody(root, picked))
+                    throw Failed(EchoEasyText.SelfBody);
                 if (cfg.Swap) throw Failed("Swap needs your own body: turn off 'Can swap' or clear the clone body");
+                var bodyAnimator = picked.GetComponent<Animator>();
+                var bodyAvatar = bodyAnimator ? bodyAnimator.avatar : null;
+                if (!bodyAvatar || !bodyAvatar.isHuman) throw Failed("the clone body needs a humanoid Animator (Rig: Humanoid)");
             }
             var sameName = SpsPieces(root).GroupBy(p => SpsPieceName(p.path)).Where(g => g.Count() > 1
                 && g.Any(p => cfg.SpsSkip.Contains(p.path)) && g.Any(p => !cfg.SpsSkip.Contains(p.path))).Select(g => g.Key).ToArray();
@@ -117,7 +120,7 @@ public static partial class OCEcho
             e.Total = e.Budget.Authored;
             int top = cfg.Ids.Length + cfg.SwapClones.Count(x => x) + 1;
             if (top > 8) throw Failed($"the game menu page would need {top} buttons (8 max): use fewer clones or fewer Swap clones");
-            if (cfg.Sps && cfg.Ids.Length > 4) throw Failed("SPS avatars can have 4 clones at most (the Clone SPS page holds 2 switches per clone)");
+            if (cfg.Sps && cfg.Ids.Length > 4) throw Failed(EchoEasyText.SpsClones);
             var armature = channels[0].Live;
             while (armature.parent && armature.parent != root.transform) armature = armature.parent;
             int pbs = e.PhysBonesEach = (cfg.Ghost ? StandInArmature(cfg.BodyObject) : armature)?.GetComponentsInChildren<VRCPhysBone>(true).Length ?? 0;
@@ -209,7 +212,7 @@ public static partial class OCEcho
         settings.generatedFolder = report.ToString().Split('\n').Select(l => l.Trim())
             .Where(l => l.StartsWith("OCECHO_AUTHORED_OK", StringComparison.Ordinal))
             .Select(l => l.Substring(l.IndexOf("assets=", StringComparison.Ordinal) + 7)).FirstOrDefault() ?? "";
-        EditorUtility.SetDirty(settings);
+        SaveSettings(settings);
         EditorSceneManager.MarkSceneDirty(root.scene);
         return report.ToString();
     }
@@ -225,7 +228,7 @@ public static partial class OCEcho
         }
         var settings = root.GetComponent<EchoEasySettings>();
         foreach (var component in EchoComponents(root, settings).ToArray()) { UnityEngine.Object.DestroyImmediate(component); removed++; }
-        if (settings) { settings.builtVersion = 0; settings.builtJson = ""; settings.generatedFolder = ""; EditorUtility.SetDirty(settings); }
+        if (settings) { settings.builtVersion = 0; settings.builtJson = ""; settings.generatedFolder = ""; SaveSettings(settings); }
         EditorSceneManager.MarkSceneDirty(root.scene);
         return removed;
     }
@@ -411,7 +414,7 @@ public static partial class OCEcho
             settings.measuredSpsContacts = quick.SpsContacts;
             settings.measuredSpsPhysBones = quick.SpsPhysBones;
             settings.measuredKey = quick.Key;
-            EditorUtility.SetDirty(settings);
+            SaveSettings(settings);
         }
         return quick;
     }

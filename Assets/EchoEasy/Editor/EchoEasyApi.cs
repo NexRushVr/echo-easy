@@ -111,7 +111,7 @@ public static class EchoEasyApi
         }
         for (int i = 0; i < result.Swap.Length; i++)
             if (i < s.swap.Count) s.swap[i] = result.Swap[i]; else s.swap.Add(result.Swap[i]);
-        EditorUtility.SetDirty(s);
+        OCEcho.SaveSettings(s);
         return result;
     }
 

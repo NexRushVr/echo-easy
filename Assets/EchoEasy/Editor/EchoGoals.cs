@@ -23,7 +23,7 @@ internal static class EchoGoals
 {
     public const string Longest = "longest", Most = "most", Smoothest = "smoothest", Still = "still";
     public static readonly int[] Rates = { 2, 3, 4, 6, 8, 10, 12 };
-    public const int MaxClones = 10;
+    public const int MaxClones = 7;
     public const int SmoothMaxPoses = 15;
 
     public static bool[] SwapFor(EchoLimits l, int clones) => Enumerable.Range(0, clones)
@@ -42,7 +42,7 @@ internal static class EchoGoals
         int buttons = p.Clones + swaps + 1;
         if (buttons > l.Buttons)
             return $"{p.Clones} clones + {swaps} swap buttons + Settings = {buttons} buttons; the game menu page holds {l.Buttons}";
-        if (l.Sps && p.Clones > l.SpsClones) return $"SPS avatars can have {l.SpsClones} clones at most (the Clone SPS page)";
+        if (l.Sps && p.Clones > l.SpsClones) return $"clones that carry SPS are limited to {l.SpsClones}";
         var q = p.Copy();
         q.Swap = swaps > 0;
         var budget = EchoBudget.Compute(q);

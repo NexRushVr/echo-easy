@@ -167,7 +167,7 @@ public static partial class OCEcho
                 throw Failed($"{Slots} poses need {Banks.Length} relay groups; at most 15 fit (fewer poses or fewer poses per second)");
             if (Cfg.SmoothToggle)
             {
-                if (Banks.Length != 1) throw Failed("the Smooth toggle needs <= 15 slots (one relay bank)");
+                if (Banks.Length != 1) throw Failed("the smooth curve only works for loops of 15 poses or fewer: turn off Smooth curve, or make the loop shorter");
                 BankStarts = new[] { 0, 0 };
                 Banks = new[] { Banks[0], Banks[0].ToArray() };
             }
@@ -183,7 +183,7 @@ public static partial class OCEcho
             throw Failed("relay bank layout does not fit 16 sources or the seam");
         if (Cfg.SmoothToggle)
         {
-            if (Banks.Length != 1) throw Failed("the Smooth toggle needs <= 15 slots (one relay bank)");
+            if (Banks.Length != 1) throw Failed("the smooth curve only works for loops of 15 poses or fewer: turn off Smooth curve, or make the loop shorter");
             BankStarts = new[] { 0, 0 };
             Banks = new[] { Banks[0], Banks[0].ToArray() };
         }
@@ -285,7 +285,7 @@ public static partial class OCEcho
     internal static Channel[] GetChannels(Animator animator)
     {
         if (!animator || !animator.avatar || !animator.avatar.isValid || !animator.isHuman)
-            throw Failed("a valid humanoid Animator is required");
+            throw Failed("the avatar needs a humanoid Animator: set the model's Rig to Humanoid in its import settings");
         var channels = RecordedBones(Cfg).Select(b => new Channel { Bone = b, Live = animator.GetBoneTransform(b), Body = animator.GetBoneTransform(b) })
             .Where(c => c.Live).ToArray();
         if (channels.Length == 0 || !channels[0].IsHips)
@@ -406,14 +406,23 @@ public static partial class OCEcho
             throw Failed("a second avatar id is left in the scene");
     }
 
+    internal static void SaveSettings(EchoEasySettings s)
+    {
+        EditorUtility.SetDirty(s);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(s);
+    }
+
+    internal static bool IsSelfBody(GameObject root, GameObject body) =>
+        root && body && (body == root || root.transform.IsChildOf(body.transform) || body.transform.IsChildOf(root.transform));
+
     static GameObject LoadForeignBody(GameObject root)
     {
         if (Cfg.Ghost)
         {
             var picked = Cfg.BodyObject;
             if (!picked) throw Failed("the clone body is missing: pick it again in Tools > Echo Easy");
-            if (picked == root || root.transform.IsChildOf(picked.transform) || picked.transform.IsChildOf(root.transform))
-                throw Failed("the clone body must be a different avatar, not this one or part of it");
+            if (IsSelfBody(root, picked))
+                throw Failed(EchoEasyText.SelfBody);
             var copy = UnityEngine.Object.Instantiate(picked);
             if (copy.scene != root.scene) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(copy, root.scene);
             copy.name = "EchoBodySource";
@@ -447,7 +456,7 @@ public static partial class OCEcho
         var sourceAnimator = source.GetComponent<Animator>();
         if (source != root)
         {
-            if (!sourceAnimator || !sourceAnimator.isHuman) throw Failed("the clone body needs a humanoid Animator");
+            if (!sourceAnimator || !sourceAnimator.isHuman) throw Failed("the clone body needs a humanoid Animator (Rig: Humanoid)");
             foreach (var c in channels)
             {
                 c.Body = sourceAnimator.GetBoneTransform(c.Bone);

@@ -34,6 +34,10 @@ internal static class EchoEasyText
 
     public static readonly GUIContent Body = C("Clone body", "Empty = the clones look like you. Or drag another avatar (in the scene or a model file): your recording plays on that body. Its size stays relative to yours (a stand-in twice your height stays twice your height).");
 
+    public const string SelfBody = "the clone body is this avatar or inside it. For clones that look like you, leave Clone body empty; for a different avatar, pick one that is not inside yours";
+
+    public const string SpsClones = "clones that carry SPS are limited to 4: use 4 clones or fewer, or turn off Clones carry SPS";
+
     public static readonly GUIContent SpsCarry = C("Clones carry SPS", "Off = the clones are just copies of you, with no plugs or sockets. Saves contacts and lifts the 4-clone SPS limit. Your own SPS is not touched.");
     public static readonly GUIContent SpsStart = C("Clones start with SPS on", "A placed clone shows its plug and takes any plug right away. You can switch each clone in the game menu.");
     public static readonly GUIContent SpsPieces = C("SPS pieces on the clones", "Each plug and socket you tick is copied onto every clone. Each copy costs contacts (VRChat allows 256 per avatar), so untick what the clones do not need.");
