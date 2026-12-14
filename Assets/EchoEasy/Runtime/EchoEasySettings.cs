@@ -36,7 +36,7 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
     public enum CloneKind { Loop, Still }
     public enum HandMode { Cupped, Relaxed, Flat, Fist, Snapshot, PerFinger, EveryJoint }
 
-    [Tooltip("Loop: the clone replays a recorded loop. Still: the clone holds the pose you had when you placed it (fast, cheap).")]
+    [Tooltip("Loop: the clone replays a recorded loop. Still: the clone freezes with the pose and face you had when you placed it (fast, cheap).")]
     public CloneKind kind;
     [Tooltip("What the clones' hands do. Presets are free; Snapshot holds your real hand shape; Per finger and Every joint record finger movement and cost loop time.")]
     public HandMode hands;

@@ -37,6 +37,7 @@ public static partial class OCEcho
             throw Failed("no face mesh on the descriptor");
         }
         var map = new Dictionary<string, List<string>>();
+        var puppetFace = new Dictionary<(string id, string face), string>();
         var puppets = new List<Transform>();
         foreach (string id in PuppetIds)
         {
@@ -66,6 +67,23 @@ public static partial class OCEcho
                 }
                 if (!map.TryGetValue(facePath, out var list)) map[facePath] = list = new List<string>();
                 list.Add(PathOf(root, copy));
+                puppetFace[(id, facePath)] = PathOf(root, copy);
+            }
+        }
+
+        string stillNote = null;
+        var stillIds = Cfg.Kind == EchoKind.Still ? PuppetIds.Where(id => id != LiveId).ToArray() : new string[0];
+        bool hasVisemes = descriptor.lipSync == VRC.SDKBase.VRC_AvatarDescriptor.LipSyncStyle.VisemeBlendShape && descriptor.VisemeSkinnedMesh
+            && descriptor.VisemeSkinnedMesh.sharedMesh && map.ContainsKey(PathOf(root, descriptor.VisemeSkinnedMesh.transform))
+            && descriptor.VisemeBlendShapes != null && descriptor.VisemeBlendShapes.Length > 0;
+        if (stillIds.Length > 0)
+        {
+            stillNote = AddStillFaces(fx, folder, stillIds, map, (id, face) => puppetFace.TryGetValue((id, face), out var p) ? p : null, hasVisemes);
+            var stillPaths = new HashSet<string>(stillIds.SelectMany(id => map.Keys.Select(face => puppetFace.TryGetValue((id, face), out var p) ? p : null)).Where(p => p != null));
+            foreach (var key in map.Keys.ToArray())
+            {
+                map[key] = map[key].Where(p => !stillPaths.Contains(p)).ToList();
+                if (map[key].Count == 0) map.Remove(key);
             }
         }
 
@@ -134,36 +152,52 @@ public static partial class OCEcho
 
         string visemeNote = "none";
         var face0 = descriptor.VisemeSkinnedMesh;
-        if (descriptor.lipSync == VRC.SDKBase.VRC_AvatarDescriptor.LipSyncStyle.VisemeBlendShape && face0
-            && map.TryGetValue(PathOf(root, face0.transform), out var visemePaths) && descriptor.VisemeBlendShapes != null && descriptor.VisemeBlendShapes.Length > 0)
+        if (hasVisemes)
         {
             var names = descriptor.VisemeBlendShapes;
             var shapes = names.Where(n => !string.IsNullOrEmpty(n) && face0.sharedMesh.GetBlendShapeIndex(n) >= 0).Distinct().ToArray();
-            var paths = visemePaths;
             EnsureParameter(fx, "Viseme", AnimatorControllerParameterType.Int);
             bool gate = fx.parameters.Any(p => p.name == "VisemesEnable");
-            var machine = AddFaceLayer(fx, "OCEcho Face Visemes");
-            var off = machine.AddState("Off");
-            off.writeDefaultValues = false;
-            off.motion = SaveTemp(folder, VisemeClip("EchoViseme_Off", paths, shapes, null));
-            machine.defaultState = off;
-            for (int i = 0; i < names.Length && i < 15; i++)
+            void VisemeLayer(string layerName, List<string> paths, string viseme, string enable)
             {
-                var state = machine.AddState("V" + i.ToString("D2"));
-                state.writeDefaultValues = false;
-                state.motion = SaveTemp(folder, VisemeClip("EchoViseme_" + i, paths, shapes, names[i]));
-                var t = machine.AddAnyStateTransition(state);
-                t.hasExitTime = false; t.hasFixedDuration = true; t.duration = 0.06f; t.canTransitionToSelf = false;
-                t.AddCondition(AnimatorConditionMode.Equals, i, "Viseme");
-                if (gate) t.AddCondition(AnimatorConditionMode.If, 0f, "VisemesEnable");
+                var machine = AddFaceLayer(fx, layerName);
+                var off = machine.AddState("Off");
+                off.writeDefaultValues = false;
+                off.motion = SaveTemp(folder, VisemeClip("EchoViseme_Off", paths, shapes, null));
+                machine.defaultState = off;
+                for (int i = 0; i < names.Length && i < 15; i++)
+                {
+                    var state = machine.AddState("V" + i.ToString("D2"));
+                    state.writeDefaultValues = false;
+                    state.motion = SaveTemp(folder, VisemeClip("EchoViseme_" + i, paths, shapes, names[i]));
+                    var t = machine.AddAnyStateTransition(state);
+                    t.hasExitTime = false; t.hasFixedDuration = true; t.duration = 0.06f; t.canTransitionToSelf = false;
+                    t.AddCondition(AnimatorConditionMode.Equals, i, viseme);
+                    if (gate) t.AddCondition(AnimatorConditionMode.If, 0f, enable);
+                }
+                if (gate)
+                {
+                    var t = machine.AddAnyStateTransition(off);
+                    t.hasExitTime = false; t.hasFixedDuration = true; t.duration = 0.06f; t.canTransitionToSelf = false;
+                    t.AddCondition(AnimatorConditionMode.IfNot, 0f, enable);
+                }
             }
-            if (gate)
+            string facePath0 = PathOf(root, face0.transform);
+            var notes = new List<string>();
+            if (map.TryGetValue(facePath0, out var visemePaths))
             {
-                var t = machine.AddAnyStateTransition(off);
-                t.hasExitTime = false; t.hasFixedDuration = true; t.duration = 0.06f; t.canTransitionToSelf = false;
-                t.AddCondition(AnimatorConditionMode.IfNot, 0f, "VisemesEnable");
+                VisemeLayer("OCEcho Face Visemes", visemePaths, "Viseme", "VisemesEnable");
+                notes.Add($"{names.Length} visemes / {shapes.Length} shapes x {visemePaths.Count} puppets" + (gate ? " (gated by VisemesEnable)" : ""));
             }
-            visemeNote = $"{names.Length} visemes / {shapes.Length} shapes x {paths.Count} puppets" + (gate ? " (gated by VisemesEnable)" : "");
+            int frozen = 0;
+            foreach (string id in stillIds)
+                if (puppetFace.TryGetValue((id, facePath0), out var stillPath) && fx.parameters.Any(p => p.name == StillParam(id, "Viseme")))
+                {
+                    VisemeLayer("OCEcho Face Visemes " + id, new List<string> { stillPath }, StillParam(id, "Viseme"), StillParam(id, "VisemesEnable"));
+                    frozen++;
+                }
+            if (frozen > 0) notes.Add($"{frozen} still clones hold theirs");
+            if (notes.Count > 0) visemeNote = string.Join("; ", notes);
         }
 
         string blinkNote = "none";
@@ -212,7 +246,8 @@ public static partial class OCEcho
         EditorUtility.SetDirty(fx);
         AssetDatabase.SaveAssets();
         return $"[OCEchoFace] {Cfg.Label}: mirrored {curvesAdded} face curves into {clipsChanged} clips ({copied} copied from project assets)"
-            + $" for {puppets.Count} puppets on {string.Join(", ", map.Keys)}; visemes: {visemeNote}; blink: {blinkNote}";
+            + $" for {puppets.Count - stillIds.Length} puppets on {string.Join(", ", map.Keys)}; visemes: {visemeNote}; blink: {blinkNote}"
+            + (stillNote != null ? "; " + stillNote : "");
     }
 
     static bool IsTemp(string path) =>
@@ -229,7 +264,14 @@ public static partial class OCEcho
         return copy;
     }
 
-    static string Sanitize(string name) => new string(name.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_').ToArray());
+    static string Sanitize(string name)
+    {
+        string safe = new string(name.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_').ToArray());
+        if (safe.Length <= 64) return safe;
+        uint hash = 2166136261;
+        foreach (char c in name) hash = (hash ^ c) * 16777619;
+        return safe.Substring(0, 55) + "_" + hash.ToString("x8");
+    }
 
     static AnimationClip SaveTemp(string folder, AnimationClip clip)
     {

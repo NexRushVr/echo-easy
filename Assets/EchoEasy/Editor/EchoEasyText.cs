@@ -7,9 +7,9 @@ internal static class EchoEasyText
     public static readonly GUIContent GoalLongest = C("Longest loop", "One clone with the longest recording that fits (up to 15 seconds).");
     public static readonly GUIContent GoalMost = C("Most clones", "As many clones as fit, with the loop length you chose.");
     public static readonly GUIContent GoalSmoothest = C("Smoothest", "The most poses per second that fit, for the clones and loop length you chose. Short loops (15 poses or fewer) also get the smooth curve.");
-    public static readonly GUIContent GoalStill = C("Still poses (fast)", "Clones that hold one pose instead of a loop. Very cheap, so you can have many.");
+    public static readonly GUIContent GoalStill = C("Still poses (fast)", "Clones that freeze like a photo: your pose and face from the moment you place them. Very cheap, so you can have many.");
 
-    public static readonly GUIContent Kind = C("Clone type", "Loop: the clone replays what you recorded, over and over.\nStill: the clone holds the pose you had when you placed it.");
+    public static readonly GUIContent Kind = C("Clone type", "Loop: the clone replays what you recorded, over and over.\nStill: the clone freezes with the pose and face you had when you placed it, like a photo.");
     public static readonly GUIContent Clones = C("How many clones", "Each clone is one recording you can place in the world.");
     public static readonly GUIContent Rate = C("Poses per second", "How many moments are recorded each second. The clone blends between them. More = smoother motion but shorter loops.");
     public static readonly GUIContent Seconds = C("Loop length (seconds)", "How long each recording is before it starts again.");
@@ -67,7 +67,7 @@ internal static class EchoEasyText
         ("Loop length", "Poses divided by poses per second. 80 poses at 8 a second = a 10-second loop."),
         ("Loop blend", "The end of the loop eases back into the first pose so the restart has no jump."),
         ("Smooth curve", "Plays the poses along a rounded curve instead of straight steps. Costs twice the relay groups."),
-        ("Still clone", "Holds one pose. Costs about one constraint per bone, so it is the cheapest clone."),
+        ("Still clone", "Freezes your pose and face, like a photo. Costs about one constraint per bone, so it is the cheapest clone."),
         ("Constraint", "A VRChat component that moves one bone to follow something. VRChat allows 2,000 per avatar. Echo uses them to record each bone in each pose and to play the poses back. This is the number that limits loop length."),
         ("Recorded bone", "A bone the clones copy from you: hips, spine, chest, neck, head, arms, legs (and fingers or toes if you choose). Every recorded bone costs one constraint per pose."),
         ("Relay group", "VRChat blends at most 16 sources per constraint, so poses are blended in groups of 15. Each group costs one constraint per recorded bone."),

@@ -131,6 +131,8 @@ public static partial class OCEcho
         var fx = descriptor.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX)
             .animatorController as AnimatorController;
         if (!fx) throw Failed("compiled FX controller is missing");
+        var builtinCopies = BuiltinCopySources(fx);
+        if (builtinCopies.Length > 0) throw Failed("Echo copies VRChat built-in parameters, which VRChat ignores as copy sources: " + string.Join(", ", builtinCopies));
         if (!Cfg.FromTool) CheckProjectBuild(root, parameters, fx);
         var pages = new[] { menu }.Concat(menu.controls.Where(c => (c.name == "More" || c.name == EasySettings) && c.subMenu).Select(c => c.subMenu)).ToArray();
         if (pages.Any(p => p.controls.Count > 8)) throw Failed("compiled Clones page exceeds eight controls");

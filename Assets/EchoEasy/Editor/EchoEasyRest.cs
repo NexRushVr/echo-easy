@@ -31,7 +31,7 @@ public sealed class EchoEasyRest : IVRCSDKPreprocessAvatarCallback
         var descriptor = root.GetComponent<VRCAvatarDescriptor>();
         var fx = descriptor.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).animatorController as AnimatorController;
         if (!fx) throw OCEcho.Failed("compiled FX controller is missing");
-        var states = fx.layers.Where(l => !l.name.Contains("OCEcho")).SelectMany(l => States(l.stateMachine)).ToArray();
+        var states = fx.layers.Where(l => !l.name.Contains("OCEcho") || OCEcho.IsStillFaceLayer(l.name)).SelectMany(l => States(l.stateMachine)).ToArray();
         var held = new HashSet<EditorCurveBinding>(states.Where(s => !s.writeDefaultValues).SelectMany(s => Clips(s.motion)).SelectMany(Bindings));
         foreach (var other in descriptor.baseAnimationLayers.Where(l => l.type != VRCAvatarDescriptor.AnimLayerType.Action).Select(l => l.animatorController).Where(c => c && c != fx).Distinct())
             foreach (var clip in other.animationClips.Where(c => c).Distinct()) held.UnionWith(Bindings(clip));

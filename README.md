@@ -14,14 +14,16 @@ No paid add-ons, no server, no account. If you can upload an avatar, you can do 
 
 - **Loop clones:** record yourself for a few seconds, and the clone replays that loop in place. Up to 7 clones (each Swap
   button takes one of the menu's slots, and clones that carry SPS are limited to 4).
-- **Still clones:** each clone holds the pose you had when you placed it, for group shots with yourself. Cheap, so you get many.
+- **Still clones:** each clone freezes like a photo, with the pose and face you had when you placed it (after the same countdown),
+  for pictures and group shots with yourself. Few constraints each, so you get many.
 - **Swap places:** your body shows up at a clone's spot and the clone takes yours, then you swap back.
 - **You pick the trade-off:** more poses per second gives smoother motion, a longer loop records more, more clones put more
   of you in the room. Four presets set it for you: *Longest loop*, *Most clones*, *Smoothest* and *Still poses*.
 - **Numbers before you upload:** *Quick check* measures your avatar so the window's estimate matches the real build, and
   *Test build* checks the full setup against VRChat's limits.
-- **Your face stays alive:** the clone's face follows yours live (talking, blinking, expressions) when your avatar's face mesh
-  is set in its descriptor; the body is recorded.
+- **Your face stays alive:** a loop clone's face follows yours live (talking, blinking, expressions) when your avatar's face mesh
+  is set in its descriptor; the body is recorded. A Still clone keeps the face it froze with: expressions, hand-gesture faces
+  and face tracking that your avatar's FX animator drives on the face mesh.
 - **Countdown and indicator:** a 0 to 10 second countdown before recording, and a small light on your palm or in front of you
   that shows the state.
 - **Easy to remove:** *Remove clones* takes everything Echo Easy added back off your avatar.
@@ -67,6 +69,13 @@ tell everyone's game when to record and when to play, and each player's game rec
   second × clones has to fit. A typical avatar gets about 10 seconds at 8 poses a second for one clone. The window shows the
   numbers and won't let you go over.
 - **People who join later don't see a clone you already placed.** Place it again and they will.
+- **Still clones:** the clone type is set for the whole avatar, so one avatar can't mix Still and loop clones. Echo Easy adds
+  no blinking to Still clones (a blink animation in your avatar's own FX still plays). Face parts that follow your voice volume
+  or how far you pull a controller trigger stay live. Each Still clone copies the animator layers that move your face, and
+  every viewer's game runs those copies, so many Still clones on a face-tracked avatar cost more. A face animation that plays
+  over time by itself (a loop or a timed sequence) keeps playing on the clone. Each viewer's game takes its own snapshot, so a
+  mouth caught mid-word can differ a little between viewers. An expression your animator keeps on by itself after the gesture
+  that started it has ended, and the switches for whether face or eye tracking is on, are not frozen.
 - **The clone's fingers** hold the shape they had when the recording started (the *Hands* option can record them, for a
   shorter loop).
 - **Plain-mesh props** (some glasses, hats, held items), particles and lights are not on the clone. The window lists them.
