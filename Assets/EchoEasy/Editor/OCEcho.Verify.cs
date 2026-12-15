@@ -55,6 +55,16 @@ public static partial class OCEcho
 
     static void VerifyRecordClip(Transform root, EchoClone clone, AnimationClip clip)
     {
+        if (Cfg.Kind == EchoKind.Still)
+        {
+            foreach (var capture in clone.Capture.Cast<VRCConstraintBase>().Concat(clone.Snapshot))
+            {
+                var binding = Property(root, capture, nameof(VRCConstraintBase.IsActive));
+                if (!HoldsValue(AnimationUtility.GetEditorCurve(clip, binding), 1f))
+                    throw Failed("a still clone must copy the wearer during the whole record clip: " + binding.path);
+            }
+            return;
+        }
         for (int slot = 0; slot < Slots; slot++)
         for (int bone = 0; bone < clone.Capture.GetLength(1); bone++)
         {
@@ -306,6 +316,8 @@ public static partial class OCEcho
 
     static bool IsSpsCopyPath(string path) => path.Contains("/BakedSpsSocket") || path.Contains("/BakedSpsPlug") || path.Contains(" Armature/");
 
+    static bool HoldsValue(AnimationCurve curve, float value) => curve != null && curve.length > 0 && curve.keys.All(k => k.value == value);
+
     static void ValidateStillClips(Transform root, AnimatorState[] states, Transform anchor, string id)
     {
         string prefix = Prefix(id);
@@ -327,7 +339,13 @@ public static partial class OCEcho
             if (captureBindings.Length == 0) continue;
             if (captureBindings.Length != capture.Length) throw Failed($"compiled still capture bindings {captureBindings.Length} != {capture.Length} in {clip.name}");
             if (state.writeDefaultValues) throw Failed("VRCFury compiled an Echo capture state with Write Defaults on: " + state.name);
-            if (clip.length >= TakeSeconds) complete++;
+            bool record = clip.length >= TakeSeconds;
+            if (record) complete++;
+            var wrong = captureBindings.Where(b => !HoldsValue(AnimationUtility.GetEditorCurve(clip, b), record ? 1f : 0f)).ToArray();
+            if (wrong.Length == 0) continue;
+            if (!record) throw Failed($"compiled still capture is not off for the whole of {clip.name}: {wrong[0].path}");
+            Debug.LogWarning($"[Echo Easy] Still clone {id} was added with an older Echo Easy: a very slow frame can make it miss your pose. "
+                + "Press Update clones (Tools > Echo Easy) and upload again to fix that.");
         }
         if (complete != 1) throw Failed($"expected one compiled still record clip for {id}, found {complete}");
     }

@@ -434,21 +434,29 @@ public static partial class OCEcho
         var clip = ViewClip(root, clone, "Record", true, false, end);
         for (int slot = 0; slot < Slots; slot++)
         {
-            float start = (float)slot / SamplesPerSecond;
-            float stop = (float)(slot + 1) / SamplesPerSecond;
-            var keys = new List<Keyframe>();
-            if (slot > 0) keys.Add(new Keyframe(0f, 0f));
-            keys.Add(new Keyframe(start, 1f));
-            keys.Add(new Keyframe(stop, 0f));
-            if (stop < TakeSeconds) keys.Add(new Keyframe(TakeSeconds, 0f));
-            keys.Add(new Keyframe(end, 0f));
+            var keys = CaptureKeys(slot);
             for (int bone = 0; bone < clone.Capture.GetLength(1); bone++)
-                SetStep(clip, Property(root, clone.Capture[slot, bone], nameof(VRCConstraintBase.IsActive)), keys.ToArray());
+                SetStep(clip, Property(root, clone.Capture[slot, bone], nameof(VRCConstraintBase.IsActive)), keys);
             if (slot == 0)
                 foreach (var held in clone.Snapshot)
-                    SetStep(clip, Property(root, held, nameof(VRCConstraintBase.IsActive)), keys.ToArray());
+                    SetStep(clip, Property(root, held, nameof(VRCConstraintBase.IsActive)), keys);
         }
         return clip;
+    }
+
+    internal static Keyframe[] CaptureKeys(int slot)
+    {
+        float end = TakeSeconds + PrimeSeconds;
+        if (Cfg.Kind == EchoKind.Still) return new[] { new Keyframe(0f, 1f), new Keyframe(end, 1f) };
+        float start = (float)slot / SamplesPerSecond;
+        float stop = (float)(slot + 1) / SamplesPerSecond;
+        var keys = new List<Keyframe>();
+        if (slot > 0) keys.Add(new Keyframe(0f, 0f));
+        keys.Add(new Keyframe(start, 1f));
+        keys.Add(new Keyframe(stop, 0f));
+        if (stop < TakeSeconds) keys.Add(new Keyframe(TakeSeconds, 0f));
+        keys.Add(new Keyframe(end, 0f));
+        return keys.ToArray();
     }
 
     static AnimationClip MakePlayClip(Transform root, EchoClone clone, bool smooth = false)
