@@ -1,5 +1,7 @@
 # Echo Easy
 
+> **AI-assisted:** built with help from AI coding tools.
+
 **Record yourself in VRChat, and a clone of you keeps replaying it where you stood.** Free and open source.
 
 Echo Easy is a Unity editor tool for VRChat avatars. You pick how many clones you want and how long they loop, press a
