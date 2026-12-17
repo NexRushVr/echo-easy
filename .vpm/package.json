@@ -1,0 +1,20 @@
+{
+  "name": "com.nexrush.echo-easy",
+  "displayName": "Echo Easy",
+  "version": "0.2.3",
+  "unity": "2022.3",
+  "description": "Record yourself in VRChat, and a clone of you keeps replaying it where you stood.",
+  "author": {
+    "name": "NexRush",
+    "url": "https://github.com/NexRushVr"
+  },
+  "license": "Apache-2.0",
+  "licenseUrl": "https://github.com/NexRushVr/echo-easy/blob/main/LICENSE",
+  "licensesUrl": "https://github.com/NexRushVr/echo-easy/blob/main/LICENSE",
+  "documentationUrl": "https://github.com/NexRushVr/echo-easy#readme",
+  "changelogUrl": "https://github.com/NexRushVr/echo-easy/releases",
+  "vpmDependencies": {
+    "com.vrchat.avatars": ">=3.10.5",
+    "com.vrcfury.vrcfury": ">=1.1426.0"
+  }
+}

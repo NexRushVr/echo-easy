@@ -1,7 +1,5 @@
 # Echo Easy
 
-> **AI-assisted:** built with help from AI coding tools.
-
 **Record yourself in VRChat, and a clone of you keeps replaying it where you stood.** Free and open source.
 
 Echo Easy is a Unity editor tool for VRChat avatars. You pick how many clones you want and how long they loop, press a
@@ -38,12 +36,26 @@ No paid add-ons, no server, no account. If you can upload an avatar, you can do 
 - VRChat Avatars SDK: tested with 3.10.5 to 3.10.7; also compiles on 3.7.6 to 3.10.0.
 - [VRCFury](https://vrcfury.com) (free). Tested with 1.1426, 1.1437 and 1.1544.
 
-## Install
+## Install with ALCOM / VCC
+
+1. Add the [VRCFury listing](https://vcc.vrcfury.com) first.
+2. Add the Echo Easy listing at <https://nexrushvr.github.io/vpm/index.json>.
+3. Open your project's package manager in ALCOM or VRChat Creator Companion (VCC) and install **Echo Easy**. For beta
+   versions, enable **Show pre-release packages**.
+
+**Switching from the `.unitypackage`?** In Unity, delete `Assets/EchoEasy` first and **keep `Assets/Echo Easy Clones`**.
+Then install Echo Easy in ALCOM or VCC. Use only one installation method per project. If you already installed both,
+delete `Assets/EchoEasy`, then remove and reinstall Echo Easy in ALCOM or VCC.
+
+## Install with the `.unitypackage`
 
 1. Download `EchoEasy-<version>.unitypackage` from [Releases](../../releases).
 2. **Work on a copy of your avatar:** back up the project, duplicate your avatar in the scene (Ctrl+D), and on the copy press
    *Detach (Optional)* on its Pipeline Manager so it uploads as a new avatar.
 3. Double-click the package with your project open and press *Import*.
+
+**Updating:** If you installed Echo Easy through ALCOM or VCC, update it there. If you installed it from a
+`.unitypackage`, import the newer `.unitypackage`.
 
 ## Use it
 

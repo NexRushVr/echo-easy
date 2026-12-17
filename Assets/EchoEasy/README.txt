@@ -1,4 +1,4 @@
-ECHO EASY 0.2.2
+ECHO EASY 0.2.3
 Free and open source: Apache License 2.0, see LICENSE.txt and NOTICE.txt.
 https://github.com/NexRushVr/echo-easy
 
@@ -10,9 +10,13 @@ START
 NEEDS
   A PC avatar with a humanoid rig, the VRChat Avatars SDK, and VRCFury.
 
+UPDATING
+  Update through ALCOM or VCC if you installed there, or import the newer .unitypackage if you installed that way. Never use both at once.
+
 REMOVE
   1. In the Echo Easy window, press "Remove clones".
-  2. Then delete Assets/EchoEasy and Assets/Echo Easy Clones.
+  2. Then delete Assets/Echo Easy Clones. Installed from a .unitypackage: also delete Assets/EchoEasy.
+     Installed with ALCOM or VCC: remove Echo Easy there instead.
 
 PROBLEMS
   Bottom of the window: "Something wrong? Open the report folder". Read them first; they include avatar and object names
