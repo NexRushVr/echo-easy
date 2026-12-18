@@ -131,6 +131,9 @@ public static partial class OCEcho
         if (count > ConstraintLimit) throw Failed($"compiled avatar has {count} constraints, limit {ConstraintLimit}");
         if (root.GetComponentsInChildren<VRC.Core.PipelineManager>(true).Length != 1)
             throw Failed("compiled avatar must have one pipeline manager");
+        var behind = OutfitsLeftBehind(root.transform);
+        if (behind.Length > 0)
+            throw Failed("clone clothes would stay behind in their rest pose instead of moving with the clone: " + string.Join(", ", behind.Take(5)));
         var descriptor = root.GetComponent<VRCAvatarDescriptor>();
         if (!descriptor || !descriptor.expressionParameters || !descriptor.expressionsMenu)
             throw Failed("VRCFury did not merge the Echo expressions");

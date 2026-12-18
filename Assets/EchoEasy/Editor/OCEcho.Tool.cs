@@ -334,6 +334,8 @@ public static partial class OCEcho
             { result.Passed = false; result.Errors.Add("the " + what + " build step did not run"); }
         }
         Need(true, "[OCEchoFace]", "face");
+        Need(true, OutfitTag, "clothes");
+        Need(true, OutfitToggleTag, "outfit switch");
         Need(cfg != null && cfg.Sps, "[OCEchoSps]", "SPS");
         Need(cfg != null && cfg.Swap, "[OCEchoSwap]", "swap");
         Need(true, "[OCEcho] BUILD VALIDATED", "final check");

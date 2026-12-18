@@ -92,6 +92,12 @@ tell everyone's game when to record and when to play, and each player's game rec
   that started it has ended, and the switches for whether face or eye tracking is on, are not frozen.
 - **The clone's fingers** hold the shape they had when the recording started (the *Hands* option can record them, for a
   shorter loop).
+- **Outfits:** clones wear every outfit on your avatar, also clothes added on their own armature with VRCFury *Armature Link*
+  or Modular Avatar *Merge Armature*, and switch outfits when you turn objects on and off (Still clones too). Turn off
+  *Clones wear every outfit* to keep only what is on when you add the clones (fewer meshes on each clone); press *Update clones* after
+  changing it. Clothes you switch by turning the renderer on and off (not the object) stay the way they were when you added
+  the clones. Clones added with 0.2.3 or older keep the outfits they were added with until you press *Update clones*.
+  The clothes' own PhysBones (a skirt, a jacket) are not on the clones.
 - **Plain-mesh props** (some glasses, hats, held items), particles and lights are not on the clone. The window lists them.
 - **Very Poor rank:** clones are a lot of meshes and constraints, so friends may need *Show Avatar*.
 - **PC only.** Not for Quest or phones.

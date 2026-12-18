@@ -261,6 +261,7 @@ public sealed class EchoEasyWindow : EditorWindow
             EditorGUILayout.HelpBox("While you are swapped, your SPS follows the clones' SPS choice: pieces the clones do not carry are off for you too until you swap back.", MessageType.Info);
 
         EditorGUILayout.Space();
+        s.everyOutfit = EditorGUILayout.Toggle(T.EveryOutfit, s.everyOutfit);
         var so = new SerializedObject(s);
         EditorGUILayout.PropertyField(so.FindProperty("hideOnClones"), T.Hide, true);
         so.ApplyModifiedProperties();
@@ -378,6 +379,8 @@ public sealed class EchoEasyWindow : EditorWindow
         EditorGUILayout.LabelField(added ? "Status: clones are on this avatar." : "Status: not added yet.", EditorStyles.boldLabel);
         if (added && s.ChangedSinceAdd)
             EditorGUILayout.HelpBox("You changed settings since you added the clones. Press Update so the upload uses them.", MessageType.Warning);
+        else if (added && s.BuiltBeforeEveryOutfit && s.everyOutfit)
+            EditorGUILayout.HelpBox("These clones were added by an older Echo Easy: they keep the outfits they were added with. Press Update so they wear every outfit and switch outfits with you.", MessageType.Info);
         bool over = OCEcho.FitProblems(e).Count > 0;
         using (new EditorGUILayout.HorizontalScope())
         {

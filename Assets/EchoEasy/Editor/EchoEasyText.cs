@@ -38,13 +38,15 @@ internal static class EchoEasyText
 
     public const string SpsClones = "clones that carry SPS are limited to 4: use 4 clones or fewer, or turn off Clones carry SPS";
 
+    public static readonly GUIContent EveryOutfit = C("Clones wear every outfit", "The clones get every outfit on your avatar, also the ones that are off now, and switch outfits when you do. Off: the clones only wear what is on when you add them (fewer meshes on each clone). Press Update after changing it.");
+
     public static readonly GUIContent SpsCarry = C("Clones carry SPS", "Off = the clones are just copies of you, with no plugs or sockets. Saves contacts and lifts the 4-clone SPS limit. Your own SPS is not touched.");
     public static readonly GUIContent SpsStart = C("Clones start with SPS on", "A placed clone shows its plug and takes any plug right away. You can switch each clone in the game menu.");
     public static readonly GUIContent SpsPieces = C("SPS pieces on the clones", "Each plug and socket you tick is copied onto every clone. Each copy costs contacts (VRChat allows 256 per avatar), so untick what the clones do not need.");
 
     public static readonly GUIContent Menu = C("Menu folder", "Where the Clones menu goes in your Action Menu. Pick one of your folders, the top page, or type a new folder name.");
     public static readonly GUIContent Swap = C("Can swap", "Swap places with this clone: you show at the clone's spot and the clone keeps looping at yours. One menu button per clone that can swap.");
-    public static readonly GUIContent Hide = C("Hide on clones", "Clothes or props the clones should not wear. Only needed for things that show in Unity but your avatar turns off when it loads.");
+    public static readonly GUIContent Hide = C("Hide on clones", "Clothes or props the clones should never wear (also makes the upload smaller).");
 
     public static readonly GUIContent Add = C("Add clones to my avatar", "Builds the clones into your avatar (scene objects and an asset folder under Assets/Echo Easy Clones).");
     public static readonly GUIContent Update = C("Update clones", "Rebuilds the clones with the settings you changed.");

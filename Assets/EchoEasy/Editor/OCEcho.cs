@@ -51,6 +51,7 @@ public static partial class OCEcho
         public string BodyName;
         public bool ForeignBody => !string.IsNullOrEmpty(BodyRoot) || !string.IsNullOrEmpty(BodyName);
         public bool Ghost => FromTool && ForeignBody;
+        public bool EveryOutfit;
     }
 
     internal const string ForeignArmatureName = "EchoArmature";
@@ -98,7 +99,8 @@ public static partial class OCEcho
             Kind = (EchoKind)(int)s.kind, Hands = (EchoHands)(int)s.hands, SkipBones = (s.skipBones ?? new List<string>()).ToArray(),
             Toes = s.toes, SmoothToggle = s.smoothCurve && s.kind == EchoEasySettings.CloneKind.Loop, SeamOverride = s.loopBlendSeconds,
             BodyObject = string.IsNullOrEmpty(s.cloneBody) ? null : settings.cloneBody, BodyName = s.cloneBody, SpsFromBody = s.spsFromStandIn,
-            StartPoseSeam = settings.dataVersion >= EchoEasySettings.DataVersion
+            StartPoseSeam = settings.dataVersion >= EchoEasySettings.DataVersion,
+            EveryOutfit = s.everyOutfit
         };
     }
 
@@ -468,8 +470,13 @@ public static partial class OCEcho
         var armature = channels[0].Body;
         while (armature.parent && armature.parent != source.transform) armature = armature.parent;
         if (armature.parent != source.transform) throw Failed("humanoid armature is outside the avatar");
-        var skins = source.GetComponentsInChildren<SkinnedMeshRenderer>(false)
-            .Where(r => r.enabled && r.gameObject.activeInHierarchy && !Cfg.HideNames.Any(n => r.name.Contains(n))
+        bool offToo = Cfg.EveryOutfit && source == root;
+        var plugObjects = offToo ? SpsPieces(root).Where(p => p.plug).Select(p => root.transform.Find(p.path)).Where(t => t).ToArray() : new Transform[0];
+        var skins = source.GetComponentsInChildren<SkinnedMeshRenderer>(offToo)
+            .Where(r => r.enabled && (r.gameObject.activeInHierarchy || (offToo && !InEchoObject(root.transform, r.transform)
+                    && !IsPlugMesh(r, armature, plugObjects)
+                    && r.bones.All(b => !b || b.IsChildOf(source.transform)) && (!r.rootBone || r.rootBone.IsChildOf(source.transform))))
+                && !Cfg.HideNames.Any(n => r.name.Contains(n))
                 && !Cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform))
                 && (r.sharedMesh || !Cfg.FromTool)).ToArray();
         if (skins.Length == 0 || skins.Any(r => !r.sharedMesh))

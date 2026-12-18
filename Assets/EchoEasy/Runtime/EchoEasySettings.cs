@@ -27,8 +27,11 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
     [Tooltip("Where the Clones menu goes in your Action Menu. Empty = the top page.")]
     public string menuFolder = "";
 
-    [Tooltip("Objects that are visible in the scene but your avatar turns off when it loads (clones should not wear them).")]
+    [Tooltip("Clothes or props the clones should never wear.")]
     public List<GameObject> hideOnClones = new List<GameObject>();
+
+    [Tooltip("Clones get every outfit on your avatar (also the ones that are off now) and switch outfits with you. Off: clones only wear what is on when you add them (fewer meshes on each clone).")]
+    public bool everyOutfit = true;
 
     public const int DataVersion = 2;
     [HideInInspector] public int dataVersion;
@@ -104,6 +107,7 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
         public string cloneBody = "";
         public bool spsFromStandIn;
         public List<string> spsSkip = new List<string>();
+        public bool everyOutfit;
     }
 
     public Choices Current()
@@ -112,7 +116,7 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
         {
             clones = clones, posesPerSecond = posesPerSecond, poses = poses,
             swap = new List<bool>(swap.GetRange(0, Math.Min(swap.Count, Math.Max(0, clones)))),
-            clonesStartWithSps = clonesStartWithSps, menuFolder = menuFolder ?? ""
+            clonesStartWithSps = clonesStartWithSps, menuFolder = menuFolder ?? "", everyOutfit = everyOutfit
         };
         if (Legacy) return c;
         c.kind = kind;
@@ -129,7 +133,18 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
 
     public Choices Built() => builtVersion > 0 && !string.IsNullOrEmpty(builtJson) ? JsonUtility.FromJson<Choices>(builtJson) : null;
 
-    public bool ChangedSinceAdd => builtVersion > 0 && JsonUtility.ToJson(Built()) != JsonUtility.ToJson(Current());
+    public bool ChangedSinceAdd
+    {
+        get
+        {
+            if (builtVersion <= 0) return false;
+            var current = Current();
+            if (BuiltBeforeEveryOutfit) current.everyOutfit = false;
+            return JsonUtility.ToJson(Built()) != JsonUtility.ToJson(current);
+        }
+    }
+
+    public bool BuiltBeforeEveryOutfit => builtVersion > 0 && !string.IsNullOrEmpty(builtJson) && !builtJson.Contains("\"everyOutfit\"");
 
     public static bool SwapFor(Choices c, int clone) => clone >= 0 && clone < c.swap.Count && c.swap[clone];
     public bool SwapFor(int clone) => SwapFor(Current(), clone);
