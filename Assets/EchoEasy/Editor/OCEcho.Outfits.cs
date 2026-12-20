@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using VRC.SDK3.Avatars.Components;
 using VRC.SDKBase.Editor.BuildPipeline;
 
 public static partial class OCEcho
@@ -22,7 +23,7 @@ public static partial class OCEcho
 
     internal static void RememberOutfits(GameObject avatar)
     {
-        wearerSkinOf.Clear();
+        wearerSkinOf.Clear(); sceneLooks.Clear();
         var config = ConfigFor(avatar);
         if (config == null) return;
         Configure(config);
@@ -37,7 +38,7 @@ public static partial class OCEcho
             {
                 var wearer = FindIn(root, puppet, skin.transform);
                 var wearerSkin = wearer ? wearer.GetComponent<SkinnedMeshRenderer>() : null;
-                if (wearerSkin && FindIn(puppet, root, wearer) == skin.transform) wearerSkinOf[skin] = wearerSkin;
+                if (wearerSkin && FindIn(puppet, root, wearer) == skin.transform) { wearerSkinOf[skin] = wearerSkin; sceneLooks[skin] = CompareLook(skin, wearerSkin); }
             }
         }
     }
@@ -231,6 +232,7 @@ public static partial class OCEcho
                 skin.rootBone = wearer.rootBone ? CopyInto(scan.Puppet, root, wearer.rootBone, ref created) : null;
                 skin.localBounds = wearer.localBounds;
                 skin.sharedMaterials = materials.Length == wearer.sharedMaterials.Length ? materials : wearer.sharedMaterials;
+                if (materials.Length != wearer.sharedMaterials.Length && sceneLooks.TryGetValue(skin, out var look)) look.OwnSlots.Clear();
                 for (int i = 0; i < wearer.sharedMesh.blendShapeCount; i++) skin.SetBlendShapeWeight(i, wearer.GetBlendShapeWeight(i));
                 linked++;
             }
@@ -266,6 +268,7 @@ public static partial class OCEcho
         }
         wearerSkinOf.Remove(skin);
         wearerSkinOf[host] = wearer;
+        if (sceneLooks.TryGetValue(skin, out var look)) { sceneLooks.Remove(skin); sceneLooks[host] = look; }
         UnityEngine.Object.DestroyImmediate(skin);
         return host;
     }
@@ -440,9 +443,19 @@ public static partial class OCEcho
                 }
             return map[path] = list;
         }
+        var clips = fx.animationClips.Where(c => c).Distinct().ToArray();
+        var looks = LookPairs(root, puppets, InRig);
+        string looksNote = TakeLooks(root, looks.Values.SelectMany(l => l));
+        var lookPaths = new HashSet<string>(looks.Values.SelectMany(l => l).Select(p => p.CopyPath));
+        HashSet<(string, string)> LooksIn(IEnumerable<EditorCurveBinding> bindings) =>
+            new HashSet<(string, string)>(bindings.Where(b => lookPaths.Contains(b.path)).Select(b => (b.path, b.propertyName)));
+        var echoLooks = LooksIn(fx.layers.Where(l => l.name.Contains("OCEcho")).SelectMany(l => ClipsOf(l.stateMachine)).Where(c => c).Distinct()
+            .SelectMany(c => AnimationUtility.GetCurveBindings(c).Concat(AnimationUtility.GetObjectReferenceCurveBindings(c))));
+        IEnumerable<LookPair> LooksOf(EditorCurveBinding b, HashSet<(string, string)> inClip) => b.type == typeof(SkinnedMeshRenderer) && looks.TryGetValue(b.path, out var list)
+            ? list.Where(p => !echoLooks.Contains((p.CopyPath, b.propertyName)) && !inClip.Contains((p.CopyPath, b.propertyName))) : Enumerable.Empty<LookPair>();
         var done = new Dictionary<Motion, Motion>();
         var edited = new HashSet<UnityEngine.Object>();
-        int clipsChanged = 0, curvesAdded = 0, copied = 0;
+        int clipsChanged = 0, curvesAdded = 0, looksAdded = 0, copied = 0;
         Motion Process(Motion motion)
         {
             if (!motion) return motion;
@@ -453,11 +466,28 @@ public static partial class OCEcho
                 var all = AnimationUtility.GetCurveBindings(clip);
                 rendererToggles += all.Count(b => b.propertyName == "m_Enabled" && typeof(Renderer).IsAssignableFrom(b.type) && !InRig(root.Find(b.path) ?? root));
                 var bindings = all.Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive" && CopiesOf(b.path).Count > 0).ToArray();
-                if (bindings.Length > 0)
+                var allSwaps = AnimationUtility.GetObjectReferenceCurveBindings(clip);
+                var inClip = LooksIn(all.Concat(allSwaps));
+                var shown = all.SelectMany(b => LooksOf(b, inClip).Where(p => MirrorsLook(p, b.propertyName)).Select(p => (b, p.CopyPath))).ToArray();
+                var swaps = new List<(EditorCurveBinding to, ObjectReferenceKeyframe[] keys)>();
+                foreach (var b in allSwaps)
+                {
+                    var copies = LooksOf(b, inClip).ToArray();
+                    if (copies.Length == 0) continue;
+                    var keys = AnimationUtility.GetObjectReferenceCurve(clip, b);
+                    foreach (var p in copies.Where(p => MirrorsSlot(p, b.propertyName, keys))) swaps.Add((EditorCurveBinding.PPtrCurve(p.CopyPath, b.type, b.propertyName), keys));
+                }
+                if (bindings.Length + shown.Length + swaps.Count > 0)
                 {
                     var target = Writable(clip, folder, ref copied);
                     var newBindings = new List<EditorCurveBinding>();
                     var newCurves = new List<AnimationCurve>();
+                    foreach (var group in shown.GroupBy(s => s.b))
+                    {
+                        var curve = AnimationUtility.GetEditorCurve(clip, group.Key);
+                        foreach (var (b, copyPath) in group) { var to = b; to.path = copyPath; newBindings.Add(to); newCurves.Add(curve); }
+                    }
+                    looksAdded += shown.Length + swaps.Count;
                     foreach (var binding in bindings)
                     {
                         var curve = AnimationUtility.GetEditorCurve(clip, binding);
@@ -467,10 +497,11 @@ public static partial class OCEcho
                             newCurves.Add(curve);
                         }
                     }
-                    AnimationUtility.SetEditorCurves(target, newBindings.ToArray(), newCurves.ToArray());
+                    if (newBindings.Count > 0) AnimationUtility.SetEditorCurves(target, newBindings.ToArray(), newCurves.ToArray());
+                    if (swaps.Count > 0) AnimationUtility.SetObjectReferenceCurves(target, swaps.Select(s => s.to).ToArray(), swaps.Select(s => s.keys).ToArray());
                     edited.Add(target);
                     clipsChanged++;
-                    curvesAdded += newBindings.Count;
+                    curvesAdded += newBindings.Count - shown.Length;
                     result = target;
                 }
             }
@@ -532,13 +563,169 @@ public static partial class OCEcho
                 skin.sharedMaterials = new Material[0];
                 dropped++;
             }
-        return $"{OutfitToggleTag} {Cfg.Label}: clones switch outfits with you - {curvesAdded} object toggle curves mirrored in {clipsChanged} clips"
-            + $" ({copied} copied first), {rested} clone objects set to your resting state, {dropped} clone meshes that nothing switches on left out"
+        return $"{OutfitToggleTag} {Cfg.Label}: clones switch outfits with you - {curvesAdded} object toggle curves and {looksAdded} blendshape/material curves"
+            + $" mirrored in {clipsChanged} clips ({copied} copied first), {looksNote}, {rested} clone objects set to your resting state, {dropped} clone meshes that nothing switches on left out"
             + (rendererToggles > 0 ? $"; {rendererToggles} renderer on/off curves not mirrored (clones show and hide with their own)" : "");
     }
 
     internal static string[] OutfitsLeftBehind(Transform root) =>
         ScanOutfits(root).SelectMany(s => s.Unlinked.Select(u => PathOf(root, u.puppet.transform))).ToArray();
+}
+
+public static partial class OCEcho
+{
+    const string ShapeCurve = "blendShape.", ValueCurve = "material.", SlotCurve = "m_Materials.Array.data[";
+
+    sealed class SceneLook
+    {
+        public bool SameMesh;
+        public HashSet<int> OwnSlots = new HashSet<int>();
+    }
+    static readonly Dictionary<SkinnedMeshRenderer, SceneLook> sceneLooks = new Dictionary<SkinnedMeshRenderer, SceneLook>();
+
+    static SceneLook CompareLook(SkinnedMeshRenderer copy, SkinnedMeshRenderer wearer)
+    {
+        Material[] a = copy.sharedMaterials, b = wearer.sharedMaterials;
+        return new SceneLook
+        {
+            SameMesh = copy.sharedMesh == wearer.sharedMesh,
+            OwnSlots = new HashSet<int>(Enumerable.Range(0, a.Length).Where(i => i >= b.Length || a[i] != b[i]))
+        };
+    }
+
+    sealed class LookPair
+    {
+        public SkinnedMeshRenderer Copy, Wearer;
+        public Transform Puppet;
+        public string CopyPath;
+        public bool Face;
+        public HashSet<int> OwnSlots, PlugSlots;
+        public HashSet<string> Shapes;
+    }
+
+    static Dictionary<string, List<LookPair>> LookPairs(Transform root, IEnumerable<Transform> puppets, Func<Transform, bool> inRig)
+    {
+        var descriptor = root.GetComponent<VRCAvatarDescriptor>();
+        var faces = new[] { descriptor.VisemeSkinnedMesh, descriptor.customEyeLookSettings.eyelidsSkinnedMesh }.Where(f => f).ToArray();
+        var pairs = new Dictionary<string, List<LookPair>>();
+        foreach (var puppet in puppets)
+            foreach (var skin in puppet.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (!skin.sharedMesh) continue;
+                if (!wearerSkinOf.TryGetValue(skin, out var wearer) || !wearer)
+                {
+                    var place = FindIn(root, puppet, skin.transform);
+                    wearer = place && FindIn(puppet, root, place) == skin.transform ? place.GetComponent<SkinnedMeshRenderer>() : null;
+                }
+                if (!wearer || !wearer.sharedMesh || !wearer.transform.IsChildOf(root) || inRig(wearer.transform)) continue;
+                string path = PathOf(root, wearer.transform);
+                if (!pairs.TryGetValue(path, out var list)) pairs[path] = list = new List<LookPair>();
+                list.Add(new LookPair
+                {
+                    Copy = skin, Wearer = wearer, Puppet = puppet, CopyPath = PathOf(root, skin.transform),
+                    Face = faces.Contains(wearer), PlugSlots = PlainPlugSlots(skin, wearer),
+                    OwnSlots = sceneLooks.TryGetValue(skin, out var look) ? look.OwnSlots : new HashSet<int>()
+                });
+            }
+        return pairs;
+    }
+
+    static HashSet<int> PlainPlugSlots(SkinnedMeshRenderer copy, SkinnedMeshRenderer wearer)
+    {
+        bool Tps(Material m) => m && m.HasProperty("_TPS_PenetratorEnabled") && m.GetFloat("_TPS_PenetratorEnabled") > 0.5f;
+        Material[] mine = copy.sharedMaterials, yours = wearer.sharedMaterials;
+        return new HashSet<int>(Enumerable.Range(0, yours.Length).Where(i => (IsSpsMaterial(yours[i]) && !(i < mine.Length && IsSpsMaterial(mine[i])))
+            || (Tps(yours[i]) && !(i < mine.Length && Tps(mine[i])))));
+    }
+
+    static bool IsSpsMaterial(Material m) => m && m.HasProperty("_SPS_Bake");
+
+    static string TakeLooks(Transform root, IEnumerable<LookPair> pairs)
+    {
+        int meshes = 0, slots = 0, own = 0, other = 0;
+        foreach (var pair in pairs)
+        {
+            SkinnedMeshRenderer copy = pair.Copy, wearer = pair.Wearer;
+            bool sameMesh = copy.sharedMesh == wearer.sharedMesh;
+            if (!sameMesh && !pair.Face)
+            {
+                if (FitsCopy(root, pair)) { copy.sharedMesh = wearer.sharedMesh; sameMesh = true; meshes++; }
+                else other++;
+            }
+            Material[] mine = copy.sharedMaterials, yours = wearer.sharedMaterials;
+            if (mine.Length == yours.Length)
+            {
+                for (int i = 0; i < mine.Length; i++)
+                {
+                    if (pair.OwnSlots.Contains(i)) { own++; continue; }
+                    if (pair.PlugSlots.Contains(i) || mine[i] == yours[i]) continue;
+                    mine[i] = yours[i]; slots++;
+                }
+                copy.sharedMaterials = mine;
+            }
+            else if (sameMesh && pair.PlugSlots.Count == 0) { copy.sharedMaterials = yours; slots += yours.Length; pair.OwnSlots = new HashSet<int>(); }
+            if (!pair.Face) TakeWeights(copy, wearer);
+            pair.Shapes = new HashSet<string>(Enumerable.Range(0, copy.sharedMesh.blendShapeCount).Select(i => ShapeCurve + copy.sharedMesh.GetBlendShapeName(i)));
+        }
+        return $"{meshes} clone meshes and {slots} materials set to yours"
+            + (own > 0 ? $", {own} material slots keep the clone's own material" : "")
+            + (other > 0 ? $", {other} clone meshes differ from yours and keep their shape" : "");
+    }
+
+    static void TakeWeights(SkinnedMeshRenderer copy, SkinnedMeshRenderer wearer)
+    {
+        for (int i = 0; i < copy.sharedMesh.blendShapeCount; i++)
+        {
+            int from = wearer.sharedMesh.GetBlendShapeIndex(copy.sharedMesh.GetBlendShapeName(i));
+            if (from >= 0) copy.SetBlendShapeWeight(i, wearer.GetBlendShapeWeight(from));
+        }
+    }
+
+    static bool FitsCopy(Transform root, LookPair pair)
+    {
+        SkinnedMeshRenderer copy = pair.Copy, wearer = pair.Wearer;
+        if (copy.bones.Length != wearer.bones.Length) return false;
+        if (!(sceneLooks.TryGetValue(copy, out var look) && look.SameMesh) && copy.sharedMesh.vertexCount != wearer.sharedMesh.vertexCount) return false;
+        if (Mirrors(root, pair.Puppet, copy, wearer)) return true;
+        Matrix4x4[] a = copy.sharedMesh.bindposes, b = wearer.sharedMesh.bindposes;
+        if (a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+            for (int k = 0; k < 16; k++)
+                if (Mathf.Abs(a[i][k] - b[i][k]) > 0.0001f) return false;
+        return true;
+    }
+
+    static bool MirrorsLook(LookPair pair, string property)
+    {
+        if (property.StartsWith(ShapeCurve, StringComparison.Ordinal))
+            return !pair.Face && pair.Shapes.Contains(property);
+        if (!property.StartsWith(ValueCurve, StringComparison.Ordinal)) return false;
+        bool haptic = property.StartsWith(ValueCurve + "_SPS_", StringComparison.Ordinal) || property.StartsWith(ValueCurve + "_TPS_", StringComparison.Ordinal);
+        if (pair.OwnSlots.Count > 0 && pair.OwnSlots.Count >= pair.Copy.sharedMaterials.Length) return false;
+        return !haptic || (pair.Copy.sharedMaterials.Any(IsSpsMaterial) && property.StartsWith(ValueCurve + "_SPS_Blendshape", StringComparison.Ordinal));
+    }
+
+    static bool MirrorsSlot(LookPair pair, string property, ObjectReferenceKeyframe[] keys)
+    {
+        if (!property.StartsWith(SlotCurve, StringComparison.Ordinal)
+            || !int.TryParse(property.Substring(SlotCurve.Length).TrimEnd(']'), out int slot)) return false;
+        if (slot >= pair.Copy.sharedMaterials.Length || pair.OwnSlots.Contains(slot) || pair.PlugSlots.Contains(slot)) return false;
+        return IsSpsMaterial(pair.Copy.sharedMaterials[slot]) || !keys.Any(k => IsSpsMaterial(k.value as Material));
+    }
+
+    static HashSet<(string path, string property)> ShapesOnlyWithFace(UnityEditor.Animations.AnimatorController fx, ICollection<string> facePaths)
+    {
+        HashSet<(string, string)> with = new HashSet<(string, string)>(), without = new HashSet<(string, string)>();
+        foreach (var clip in fx.animationClips.Where(c => c).Distinct())
+        {
+            var shapes = AnimationUtility.GetCurveBindings(clip).Where(b => b.type == typeof(SkinnedMeshRenderer)
+                && b.propertyName.StartsWith(ShapeCurve, StringComparison.Ordinal)).ToArray();
+            var set = shapes.Any(b => facePaths.Contains(b.path)) ? with : without;
+            foreach (var b in shapes) if (!facePaths.Contains(b.path)) set.Add((b.path, b.propertyName));
+        }
+        with.ExceptWith(without);
+        return with;
+    }
 }
 
 public sealed class OCEchoOutfitToggleBuild : IVRCSDKPreprocessAvatarCallback

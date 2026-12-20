@@ -94,7 +94,12 @@ tell everyone's game when to record and when to play, and each player's game rec
 - **The clone's fingers** hold the shape they had when the recording started (the *Hands* option can record them, for a
   shorter loop).
 - **Outfits:** clones wear every outfit on your avatar, also clothes added on their own armature with VRCFury *Armature Link*
-  or Modular Avatar *Merge Armature*, and switch outfits when you turn objects on and off (Still clones too). In 0.2.4 the clones could
+  or Modular Avatar *Merge Armature*, and follow your toggles (Still clones too): objects on and off, materials and colors, and
+  shapes like a body that shrinks under clothes. On a Still clone, shapes on the face mesh, and shapes that only move together with it,
+  keep what you had when you placed it. So if your body and face are one mesh, the body shape stays as it was while clothes over it
+  still switch. A clone mesh you gave another material in Unity keeps it (if only some of its materials are different, color and
+  value toggles still reach it), so press *Update clones* after you change your own materials or shapes in Unity. On clones
+  without SPS, a plug keeps the material it has in Unity. In 0.2.4 the clones could
   show every outfit you left visible in Unity: update Echo Easy and upload again. Turn off
   *Clones wear every outfit* to keep only what is on when you add the clones (fewer meshes on each clone); press *Update clones* after
   changing it. Clothes you switch by turning the renderer on and off (not the object) stay the way they were when you added

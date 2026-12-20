@@ -65,6 +65,7 @@ public static partial class OCEcho
                     }
                     smr.sharedMesh = face.sharedMesh;
                 }
+                TakeWeights(smr, face);
                 if (!map.TryGetValue(facePath, out var list)) map[facePath] = list = new List<string>();
                 list.Add(PathOf(root, copy));
                 puppetFace[(id, facePath)] = PathOf(root, copy);
@@ -78,7 +79,15 @@ public static partial class OCEcho
             && descriptor.VisemeBlendShapes != null && descriptor.VisemeBlendShapes.Length > 0;
         if (stillIds.Length > 0)
         {
-            stillNote = AddStillFaces(fx, folder, stillIds, map, (id, face) => puppetFace.TryGetValue((id, face), out var p) ? p : null, hasVisemes);
+            var movesWithFace = Cfg.EveryOutfit ? ShapesOnlyWithFace(fx, map.Keys) : new HashSet<(string, string)>();
+            stillNote = AddStillFaces(fx, folder, stillIds, map, (id, face) => puppetFace.TryGetValue((id, face), out var p) ? p : null, hasVisemes,
+                (id, b) =>
+                {
+                    if (!movesWithFace.Contains((b.path, b.propertyName))) return null;
+                    var other = root.Find(b.path);
+                    var copy = other ? FindIn(puppets[Array.IndexOf(PuppetIds.ToArray(), id)], root, other) : null;
+                    return copy && copy.GetComponent<SkinnedMeshRenderer>() ? PathOf(root, copy) : null;
+                });
             var stillPaths = new HashSet<string>(stillIds.SelectMany(id => map.Keys.Select(face => puppetFace.TryGetValue((id, face), out var p) ? p : null)).Where(p => p != null));
             foreach (var key in map.Keys.ToArray())
             {

@@ -38,7 +38,7 @@ internal static class EchoEasyText
 
     public const string SpsClones = "clones that carry SPS are limited to 4: use 4 clones or fewer, or turn off Clones carry SPS";
 
-    public static readonly GUIContent EveryOutfit = C("Clones wear every outfit", "The clones get every outfit on your avatar, also the ones that are off now, and switch outfits when you do. Off: the clones only wear what is on when you add them (fewer meshes on each clone). Press Update after changing it.");
+    public static readonly GUIContent EveryOutfit = C("Clones wear every outfit", "The clones get every outfit on your avatar, also the ones that are off now, and follow your toggles: outfits, colors and body shapes. Off: the clones only wear what is on when you add them (fewer meshes on each clone). Press Update after changing it.");
 
     public static readonly GUIContent SpsCarry = C("Clones carry SPS", "Off = the clones are just copies of you, with no plugs or sockets. Saves contacts and lifts the 4-clone SPS limit. Your own SPS is not touched.");
     public static readonly GUIContent SpsStart = C("Clones start with SPS on", "On: a placed clone shows its plug and takes any plug right away, whatever your own toggle says. Off: you turn it on per clone in the game menu.");

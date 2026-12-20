@@ -51,21 +51,25 @@ public sealed class EchoEasyRest : IVRCSDKPreprocessAvatarCallback
         rest.name = "EchoRestingValues";
         var present = new HashSet<EditorCurveBinding>(Bindings(rest));
         int floats = 0, objects = 0, missing = 0;
+        var floatBindings = new List<EditorCurveBinding>(); var floatCurves = new List<AnimationCurve>();
+        var objectBindings = new List<EditorCurveBinding>(); var objectKeys = new List<ObjectReferenceKeyframe[]>();
         foreach (var b in wanted.Where(b => !present.Contains(b)))
         {
             if (b.isPPtrCurve)
             {
                 if (!AnimationUtility.GetObjectReferenceValue(root, b, out var value)) { missing++; continue; }
-                AnimationUtility.SetObjectReferenceCurve(rest, b, new[] { new ObjectReferenceKeyframe { time = 0f, value = value } });
+                objectBindings.Add(b); objectKeys.Add(new[] { new ObjectReferenceKeyframe { time = 0f, value = value } });
                 objects++;
             }
             else
             {
                 if (!AnimationUtility.GetFloatValue(root, b, out float value)) { missing++; continue; }
-                AnimationUtility.SetEditorCurve(rest, b, AnimationCurve.Constant(0f, 1f / 60f, value));
+                floatBindings.Add(b); floatCurves.Add(AnimationCurve.Constant(0f, 1f / 60f, value));
                 floats++;
             }
         }
+        if (floats > 0) AnimationUtility.SetEditorCurves(rest, floatBindings.ToArray(), floatCurves.ToArray());
+        if (objects > 0) AnimationUtility.SetObjectReferenceCurves(rest, objectBindings.ToArray(), objectKeys.ToArray());
         if (floats + objects == 0) return $"[OCEchoRest] write defaults are on, nothing to put back ({missing} missing)";
         string folder = Path.GetDirectoryName(AssetDatabase.GetAssetPath(fx)).Replace('\\', '/');
         AssetDatabase.CreateAsset(rest, AssetDatabase.GenerateUniqueAssetPath(folder + "/EchoRestingValues.anim"));

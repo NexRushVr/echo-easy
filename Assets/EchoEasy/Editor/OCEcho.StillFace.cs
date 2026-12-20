@@ -35,6 +35,7 @@ public static partial class OCEcho
     {
         public string Id, Folder;
         public Dictionary<string, string> Paths;
+        public Func<EditorCurveBinding, string> WithFace;
         public HashSet<string> Used = new HashSet<string>();
         public HashSet<string> Animated = new HashSet<string>();
         public HashSet<string> Live = new HashSet<string>();
@@ -43,7 +44,7 @@ public static partial class OCEcho
     }
 
     internal static string AddStillFaces(AnimatorController fx, string folder, IEnumerable<string> ids, Dictionary<string, List<string>> faceMap,
-        Func<string, string, string> puppetPathOf, bool visemes)
+        Func<string, string, string> puppetPathOf, bool visemes, Func<string, EditorCurveBinding, string> withFace = null)
     {
         var sourceLayers = fx.layers.Where(l => l.stateMachine && !l.name.StartsWith("OCEcho", StringComparison.Ordinal) && !IsStillFaceLayer(l.name)).ToArray();
         var faded = new HashSet<int>(fx.GetBehaviours<VRCAnimatorLayerControl>()
@@ -55,7 +56,7 @@ public static partial class OCEcho
         var live = new SortedSet<string>(StringComparer.Ordinal);
         foreach (string id in ids)
         {
-            var copy = new StillFaceCopy { Id = id, Folder = folder, Paths = new Dictionary<string, string>() };
+            var copy = new StillFaceCopy { Id = id, Folder = folder, Paths = new Dictionary<string, string>(), WithFace = b => withFace?.Invoke(id, b) };
             foreach (string wearerPath in faceMap.Keys)
             {
                 string mine = puppetPathOf(id, wearerPath);
@@ -242,7 +243,12 @@ public static partial class OCEcho
         if (motion is AnimationClip clip)
         {
             var target = new AnimationClip { name = "EchoStill" + copy.Id + "_" + clip.name, frameRate = clip.frameRate };
-            foreach (var b in FaceBindings(clip, copy))
+            var face = FaceBindings(clip, copy).ToArray();
+            if (face.Length > 0)
+                foreach (var b in AnimationUtility.GetCurveBindings(clip))
+                    if (copy.WithFace(b) is string mine)
+                        AnimationUtility.SetEditorCurve(target, EditorCurveBinding.FloatCurve(mine, typeof(SkinnedMeshRenderer), b.propertyName), AnimationUtility.GetEditorCurve(clip, b));
+            foreach (var b in face)
             {
                 var curve = AnimationUtility.GetEditorCurve(clip, b);
                 if (curve.keys.Select(k => k.value).Distinct().Count() > 1) copy.Moving++;
