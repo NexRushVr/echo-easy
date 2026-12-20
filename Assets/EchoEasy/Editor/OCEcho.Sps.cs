@@ -46,10 +46,10 @@ public static partial class OCEcho
         var plugBakes = bakes.Where(b => b.name == "BakedSpsPlug").ToArray();
         var puppet0 = FindAnchor(root, Cfg.Ids[0]).Find(Prefix(Cfg.Ids[0]) + "PuppetAnchor/Puppet");
         string wearerArmature = ArmatureNameOf(root);
-        bool OnPuppet(Transform t) => puppet0 && puppet0.Find(PuppetRelPath(PathOf(root, t), wearerArmature));
+        bool OnPuppet(Transform t) => puppet0 && !OfMovedPlug(t) && puppet0.Find(PuppetRelPath(PathOf(root, t), wearerArmature));
         var plugSkins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
-            .Where(r => !InEcho(r.transform) && r.sharedMesh && !OnPuppet(r.transform)
-                && r.bones.Any(bone => bone && !OnPuppet(bone) && plugBakes.Any(p => p.IsChildOf(bone)))).ToArray();
+            .Where(r => !InEcho(r.transform) && r.sharedMesh && !OnPuppet(r.transform) && !placedSkins.Contains(r)
+                && (movedPlugSkins.Contains(r) || r.bones.Any(bone => bone && !OnPuppet(bone) && plugBakes.Any(p => p.IsChildOf(bone))))).ToArray();
         var plugBones = new HashSet<Transform>(plugSkins.SelectMany(r => r.bones).Where(b => b));
         var plugObjects = plugBakes.Select(b => b.parent).Where(b => b).ToArray();
         var puppetPlugSkins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
@@ -87,7 +87,7 @@ public static partial class OCEcho
             {
                 if (t == root || InEcho(t)) continue;
                 var existing = puppet.Find(PuppetRelPath(PathOf(root, t), wearerArmature));
-                if (existing) { copies[t] = existing; seeded.Add(t); }
+                if (existing) { copies[t] = existing; if (!OfMovedPlug(t)) seeded.Add(t); }
             }
             if (Cfg.Ghost && id != LiveId)
             {
@@ -151,8 +151,9 @@ public static partial class OCEcho
                 activeOn[id + "/Sockets"] = socketOn.Distinct().ToList();
                 activeOff[id + "/Sockets"] = socketOff;
                 activeOn[id + "/Plug"] = plugChain.Select(w => PathOf(root, copies[w])).ToList();
+                var plugOnly = plugChain.TakeWhile(w => !placedSkins.Any(s => s && s.transform.IsChildOf(w))).ToArray();
                 activeOff[id + "/Plug"] = plugChain.Count == 0 ? new List<string>()
-                    : new[] { plugChain[0], plugChain[plugChain.Count - 1] }.Select(w => PathOf(root, copies[w])).Distinct().ToList();
+                    : new[] { plugChain[0], plugOnly.Length > 0 ? plugOnly[plugOnly.Length - 1] : plugChain[0] }.Select(w => PathOf(root, copies[w])).Distinct().ToList();
                 var floats = floatOn[id + "/Plug"] = new List<(string, Type, string)>();
                 var resolver = plugBake ? copies[plugBake].Find("OneSpace/SpsResolver") : null;
                 if (resolver && resolver.GetComponent<MeshRenderer>()) floats.Add((PathOf(root, resolver), typeof(MeshRenderer), "material._SPS_Enabled"));
@@ -313,6 +314,7 @@ public static partial class OCEcho
             foreach (var sub in machine.stateMachines) Walk(sub.stateMachine);
         }
         foreach (var layer in fx.layers) if (!layer.name.StartsWith("OCEcho", StringComparison.Ordinal)) { ctxLayer = layer.name; Walk(layer.stateMachine); }
+        SaveCopies();
         {
             string dumpDir = Environment.GetEnvironmentVariable("OC_ECHO_BUILD_OUT");
             if (!string.IsNullOrEmpty(dumpDir))

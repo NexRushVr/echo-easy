@@ -1,7 +1,7 @@
 {
   "name": "com.nexrush.echo-easy",
   "displayName": "Echo Easy",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "unity": "2022.3",
   "description": "Record yourself in VRChat, and a clone of you keeps replaying it where you stood.",
   "author": {

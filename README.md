@@ -27,8 +27,9 @@ No paid add-ons, no server, no account. If you can upload an avatar, you can do 
 - **Countdown and indicator:** a 0 to 10 second countdown before recording, and a small light on your palm or in front of you
   that shows the state.
 - **Easy to remove:** *Remove clones* takes everything Echo Easy added back off your avatar.
-- **SPS:** with the older VRCFury SPS (tested on VRCFury 1.1437), clones can carry your SPS parts. With SPS 3 (newer
-  VRCFury, tested 1.1544) the clones are added without them, and the window says so.
+- **SPS:** with the older VRCFury SPS (tested on VRCFury 1.1437), clones can carry your SPS parts. They start
+  switched off: turn them on per clone in the game menu, or tick *Clones start with SPS on* before you add the clones. With
+  SPS 3 (newer VRCFury, tested 1.1544) the clones are added without them, and the window says so.
 
 ## Requirements
 
@@ -93,7 +94,8 @@ tell everyone's game when to record and when to play, and each player's game rec
 - **The clone's fingers** hold the shape they had when the recording started (the *Hands* option can record them, for a
   shorter loop).
 - **Outfits:** clones wear every outfit on your avatar, also clothes added on their own armature with VRCFury *Armature Link*
-  or Modular Avatar *Merge Armature*, and switch outfits when you turn objects on and off (Still clones too). Turn off
+  or Modular Avatar *Merge Armature*, and switch outfits when you turn objects on and off (Still clones too). In 0.2.4 the clones could
+  show every outfit you left visible in Unity: update Echo Easy and upload again. Turn off
   *Clones wear every outfit* to keep only what is on when you add the clones (fewer meshes on each clone); press *Update clones* after
   changing it. Clothes you switch by turning the renderer on and off (not the object) stay the way they were when you added
   the clones. Clones added with 0.2.3 or older keep the outfits they were added with until you press *Update clones*.

@@ -121,6 +121,7 @@ public static partial class OCEcho
     internal static void RememberBuildConfig(GameObject avatar)
     {
         BuildConfigs.Clear();
+        unsavedCopies.Clear(); editedInPlace.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear();
         var settings = avatar ? avatar.GetComponent<EchoEasySettings>() : null;
         if (settings && settings.builtVersion > 0) BuildConfigs[avatar.GetInstanceID()] = FromSettings(settings, avatar);
     }

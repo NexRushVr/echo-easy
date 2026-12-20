@@ -1,4 +1,4 @@
-ECHO EASY 0.2.4
+ECHO EASY 0.2.5
 Free and open source: Apache License 2.0, see LICENSE.txt and NOTICE.txt.
 https://github.com/NexRushVr/echo-easy
 

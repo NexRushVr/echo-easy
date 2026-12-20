@@ -149,6 +149,7 @@ public static partial class OCEcho
         }
         foreach (var layer in fx.layers)
             if (!layer.name.StartsWith("OCEcho", StringComparison.Ordinal)) Walk(layer.stateMachine);
+        SaveCopies();
 
         string visemeNote = "none";
         var face0 = descriptor.VisemeSkinnedMesh;
@@ -256,12 +257,27 @@ public static partial class OCEcho
 
     static T Writable<T>(T asset, string folder, ref int copied) where T : UnityEngine.Object
     {
-        if (IsTemp(AssetDatabase.GetAssetPath(asset))) return asset;
+        string current = AssetDatabase.GetAssetPath(asset);
+        if (IsTemp(current)) { if (!string.IsNullOrEmpty(current)) editedInPlace.Add(asset); return asset; }
         var copy = UnityEngine.Object.Instantiate(asset);
         copy.name = asset.name;
-        AssetDatabase.CreateAsset(copy, AssetDatabase.GenerateUniqueAssetPath(folder + "/EchoFace_" + Sanitize(asset.name) + ".asset"));
+        unsavedCopies.Add((copy, folder + "/EchoFace_" + Sanitize(asset.name) + ".asset"));
         copied++;
         return copy;
+    }
+
+    static readonly List<(UnityEngine.Object copy, string path)> unsavedCopies = new List<(UnityEngine.Object, string)>();
+    static readonly HashSet<UnityEngine.Object> editedInPlace = new HashSet<UnityEngine.Object>();
+
+    static void SaveCopies()
+    {
+        if (unsavedCopies.Count > 0)
+            foreach (var clip in editedInPlace.OfType<AnimationClip>().Where(c => c && AssetDatabase.IsMainAsset(c)))
+            { EditorUtility.SetDirty(clip); AssetDatabase.SaveAssetIfDirty(clip); }
+        editedInPlace.Clear();
+        foreach (var (copy, path) in unsavedCopies)
+            if (copy) AssetDatabase.CreateAsset(copy, AssetDatabase.GenerateUniqueAssetPath(path));
+        unsavedCopies.Clear();
     }
 
     static string Sanitize(string name)

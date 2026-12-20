@@ -22,7 +22,7 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
     public List<bool> swap = new List<bool> { true, true };
 
     [Tooltip("A placed clone shows its plug and takes any plug from the start (SPS avatars only).")]
-    public bool clonesStartWithSps = true;
+    public bool clonesStartWithSps;
 
     [Tooltip("Where the Clones menu goes in your Action Menu. Empty = the top page.")]
     public string menuFolder = "";
