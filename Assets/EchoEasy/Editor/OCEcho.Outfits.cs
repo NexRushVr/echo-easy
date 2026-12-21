@@ -16,6 +16,7 @@ public static partial class OCEcho
         public Transform Puppet, PuppetArmature;
         public List<(SkinnedMeshRenderer puppet, SkinnedMeshRenderer wearer)> Unlinked = new List<(SkinnedMeshRenderer, SkinnedMeshRenderer)>();
         public List<(SkinnedMeshRenderer puppet, string why)> Unmatched = new List<(SkinnedMeshRenderer, string)>();
+        public HashSet<SkinnedMeshRenderer> Rebuilt = new HashSet<SkinnedMeshRenderer>();
         public List<(SkinnedMeshRenderer puppet, SkinnedMeshRenderer wearer)> Moved = new List<(SkinnedMeshRenderer, SkinnedMeshRenderer)>();
     }
 
@@ -23,7 +24,7 @@ public static partial class OCEcho
 
     internal static void RememberOutfits(GameObject avatar)
     {
-        wearerSkinOf.Clear(); sceneLooks.Clear();
+        wearerSkinOf.Clear(); sceneLooks.Clear(); cloneBoneOf.Clear();
         var config = ConfigFor(avatar);
         if (config == null) return;
         Configure(config);
@@ -34,10 +35,16 @@ public static partial class OCEcho
             var anchor = FindAnchor(root, id);
             var puppet = anchor ? anchor.Find(Prefix(id) + "PuppetAnchor/Puppet") : null;
             if (!puppet) continue;
+            cloneBoneOf[puppet] = CopiesByWearer(puppet, root);
             foreach (var skin in puppet.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 var wearer = FindIn(root, puppet, skin.transform);
                 var wearerSkin = wearer ? wearer.GetComponent<SkinnedMeshRenderer>() : null;
+                if (wearerSkin && KeptOutOfUpload(wearer, root))
+                {
+                    if (!HasTwin(wearer, root) && FindIn(puppet, root, wearer) == skin.transform) { skin.sharedMesh = null; skin.sharedMaterials = new Material[0]; }
+                    continue;
+                }
                 if (wearerSkin && FindIn(puppet, root, wearer) == skin.transform) { wearerSkinOf[skin] = wearerSkin; sceneLooks[skin] = CompareLook(skin, wearerSkin); }
             }
         }
@@ -72,7 +79,12 @@ public static partial class OCEcho
                 if (!wearerSkinOf.TryGetValue(skin, out var wearer) || !wearer || !wearer.sharedMesh || !wearer.transform.IsChildOf(root))
                     wearerByPath.TryGetValue(path, out wearer);
                 if (wearer && PathOf(root, wearer.transform) != path) scan.Moved.Add((skin, wearer));
-                if (boneless || skin.bones.All(b => !b || b.IsChildOf(scan.PuppetArmature))) continue;
+                if (boneless) continue;
+                if (skin.bones.All(b => !b || b.IsChildOf(scan.PuppetArmature)))
+                {
+                    if (wearer && PathOf(root, wearer.transform) == path && RebuiltInBuild(root, puppet, skin, wearer)) { scan.Unlinked.Add((skin, wearer)); scan.Rebuilt.Add(skin); }
+                    continue;
+                }
                 if (!wearer)
                 {
                     var same = wearerSkins.Where(w => w.name == skin.name && w.sharedMesh && skin.sharedMesh
@@ -86,6 +98,70 @@ public static partial class OCEcho
             }
         }
         return scans;
+    }
+
+    static bool RebuiltInBuild(Transform root, Transform puppet, SkinnedMeshRenderer skin, SkinnedMeshRenderer wearer)
+    {
+        if (!sceneLooks.TryGetValue(skin, out var look) || !look.SameMesh || !wearer.sharedMesh) return false;
+        if (wearer.sharedMaterials.Any(m => IsSpsMaterial(m) || IsTpsMaterial(m))) return false;
+        Transform[] mine = skin.bones, yours = wearer.bones;
+        if (yours.Any(b => b && !b.IsChildOf(root)) || (wearer.rootBone && !wearer.rootBone.IsChildOf(root))) return false;
+        if (!cloneBoneOf.TryGetValue(puppet, out var known)) return false;
+        if (yours.Any(b => b && !known.ContainsKey(b) && UnderNewConstraint(b, t => known.ContainsKey(t)))) return false;
+        return skin.sharedMesh.vertexCount != wearer.sharedMesh.vertexCount || mine.Length != yours.Length || yours.Any(b => b && !known.ContainsKey(b));
+    }
+
+    static readonly Dictionary<Transform, Dictionary<Transform, Transform>> cloneBoneOf = new Dictionary<Transform, Dictionary<Transform, Transform>>();
+
+    static Dictionary<Transform, Transform> CopiesByWearer(Transform puppet, Transform root)
+    {
+        var found = new Dictionary<Transform, Transform> { { root, puppet } };
+        void Walk(Transform copy, Transform wearer)
+        {
+            foreach (Transform child in copy)
+            {
+                var source = ChildNamed(wearer, child.name);
+                if (!source || found.ContainsKey(source)) continue;
+                found[source] = child;
+                Walk(child, source);
+            }
+        }
+        Walk(puppet, root);
+        return found;
+    }
+
+    static Transform CloneBone(Transform puppet, Transform wearer, ref int created)
+    {
+        if (cloneBoneOf[puppet].TryGetValue(wearer, out var own) && own) return own;
+        var parent = CloneBone(puppet, wearer.parent, ref created);
+        return ChildNamed(parent, wearer.name) ?? CopyUnder(parent, puppet, wearer, ref created);
+    }
+
+    internal static bool KeptOutOfUpload(Transform t, Transform root)
+    {
+        for (; t && t != root; t = t.parent)
+            if (t.CompareTag("EditorOnly") || t.GetComponents<MonoBehaviour>().Any(DeletesItself)) return true;
+        return false;
+    }
+
+    static bool HasTwin(Transform t, Transform root)
+    {
+        for (; t && t != root && t.parent; t = t.parent)
+            foreach (Transform other in t.parent) if (other != t && other.name == t.name) return true;
+        return false;
+    }
+
+    static bool DeletesItself(MonoBehaviour component)
+    {
+        if (!component || component.GetType().FullName != "VF.Model.VRCFury") return false;
+        bool Is(SerializedProperty p) => p != null && p.propertyType == SerializedPropertyType.ManagedReference
+            && p.managedReferenceFullTypename.EndsWith("VF.Model.Feature.DeleteDuringUpload", StringComparison.Ordinal);
+        using (var so = new SerializedObject(component))
+        {
+            if (Is(so.FindProperty("content"))) return true;
+            var old = so.FindProperty("config.features");
+            return old != null && old.isArray && Enumerable.Range(0, old.arraySize).Any(i => Is(old.GetArrayElementAtIndex(i)));
+        }
     }
 
     static bool Mirrors(Transform root, Transform puppet, SkinnedMeshRenderer skin, SkinnedMeshRenderer wearer)
@@ -117,8 +193,11 @@ public static partial class OCEcho
     {
         if (wearer == root) return puppet;
         var parent = CopyInto(puppet, root, wearer.parent, ref created);
-        var existing = ChildNamed(parent, wearer.name);
-        if (existing) return existing;
+        return ChildNamed(parent, wearer.name) ?? CopyUnder(parent, puppet, wearer, ref created);
+    }
+
+    static Transform CopyUnder(Transform parent, Transform puppet, Transform wearer, ref int created)
+    {
         var copy = Child(parent, wearer.name);
         copy.localPosition = wearer.localPosition;
         copy.localRotation = wearer.localRotation;
@@ -126,6 +205,8 @@ public static partial class OCEcho
         copy.gameObject.layer = wearer.gameObject.layer;
         copy.gameObject.SetActive(wearer.gameObject.activeSelf);
         created++;
+        if (!addedBones.TryGetValue(wearer, out var copies)) addedBones[wearer] = copies = new List<Transform>();
+        copies.Add(copy);
         if (ignoredByPhysBones.Contains(wearer))
             foreach (var chain in puppet.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true))
             {
@@ -137,6 +218,7 @@ public static partial class OCEcho
         return copy;
     }
 
+    static readonly Dictionary<Transform, List<Transform>> addedBones = new Dictionary<Transform, List<Transform>>();
     static readonly HashSet<Transform> ignoredByPhysBones = new HashSet<Transform>();
 
     static readonly HashSet<Transform> movedPlugs = new HashSet<Transform>();
@@ -158,16 +240,20 @@ public static partial class OCEcho
         return found;
     }
 
-    static bool UnderNewConstraint(Transform puppet, Transform root, Transform wearer)
+    static bool UnderNewConstraint(Transform puppet, Transform root, Transform wearer) =>
+        UnderNewConstraint(wearer, t => t == root || FindIn(puppet, root, t));
+
+    static bool UnderNewConstraint(Transform wearer, Func<Transform, bool> onClone)
     {
-        for (var t = wearer; t && t != root && !FindIn(puppet, root, t); t = t.parent)
+        bool Drives(Transform source, Transform t) => source && source != t && source != t.parent;
+        for (var t = wearer; t && !onClone(t); t = t.parent)
         {
             foreach (var c in t.GetComponents<VRC.Dynamics.VRCConstraintBase>())
                 for (int i = 0; i < c.Sources.Count; i++)
-                    if (c.Sources[i].SourceTransform && c.Sources[i].SourceTransform != t.parent) return true;
+                    if (Drives(c.Sources[i].SourceTransform, t)) return true;
             foreach (var c in t.GetComponents<UnityEngine.Animations.IConstraint>())
                 for (int i = 0; i < c.sourceCount; i++)
-                    if (c.GetSource(i).sourceTransform && c.GetSource(i).sourceTransform != t.parent) return true;
+                    if (Drives(c.GetSource(i).sourceTransform, t)) return true;
         }
         return false;
     }
@@ -177,12 +263,12 @@ public static partial class OCEcho
         Configure(ConfigFor(avatar));
         var root = avatar.transform;
         if (Cfg.ForeignBody) return $"{OutfitTag} {Cfg.Label}: clone body {Cfg.BodyRoot} - its clothes are copied as they are in the scene";
-        int linked = 0, created = 0, removed = 0, moved = 0;
+        int linked = 0, rebuilt = 0, created = 0, removed = 0, moved = 0;
         var notes = new List<string>();
         var newPaths = new Dictionary<string, string>();
         var plugs = Cfg.Sps ? root.GetComponentsInChildren<Transform>(true).Where(t => t.name == "BakedSpsPlug" && !InEchoObject(root, t)
             && !Cfg.SpsSkip.Select(SpsPieceName).Contains(BakedPieceName(t))).ToArray() : new Transform[0];
-        ignoredByPhysBones.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear();
+        addedBones.Clear(); ignoredByPhysBones.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear();
         foreach (var chain in root.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true))
             if (chain.ignoreTransforms != null) foreach (var t in chain.ignoreTransforms) if (t) ignoredByPhysBones.Add(t);
         var scans = ScanOutfits(root);
@@ -224,17 +310,25 @@ public static partial class OCEcho
                     scan.Unmatched.Add((skin, PathOf(scan.Puppet, skin.transform) + " (the wearer's mesh has no mesh or bones outside the avatar)"));
                     continue;
                 }
-                foreach (var b in skin.bones) if (b) stale.Add(b);
-                if (skin.rootBone) stale.Add(skin.rootBone);
+                bool sameBody = scan.Rebuilt.Contains(skin);
+                var own = skin.bones;
+                Transform Bone(Transform b) => !b ? null : sameBody ? CloneBone(scan.Puppet, b, ref created) : CopyInto(scan.Puppet, root, b, ref created);
+                var weights = sameBody && !Cfg.EveryOutfit ? sceneLooks[skin].Weights : null;
+                if (!sameBody)
+                {
+                    foreach (var b in own) if (b) stale.Add(b);
+                    if (skin.rootBone) stale.Add(skin.rootBone);
+                }
                 var materials = skin.sharedMaterials;
                 skin.sharedMesh = wearer.sharedMesh;
-                skin.bones = wearer.bones.Select(b => b ? CopyInto(scan.Puppet, root, b, ref created) : null).ToArray();
-                skin.rootBone = wearer.rootBone ? CopyInto(scan.Puppet, root, wearer.rootBone, ref created) : null;
+                skin.bones = wearer.bones.Select(Bone).ToArray();
+                skin.rootBone = Bone(wearer.rootBone);
                 skin.localBounds = wearer.localBounds;
                 skin.sharedMaterials = materials.Length == wearer.sharedMaterials.Length ? materials : wearer.sharedMaterials;
                 if (materials.Length != wearer.sharedMaterials.Length && sceneLooks.TryGetValue(skin, out var look)) look.OwnSlots.Clear();
                 for (int i = 0; i < wearer.sharedMesh.blendShapeCount; i++) skin.SetBlendShapeWeight(i, wearer.GetBlendShapeWeight(i));
-                linked++;
+                if (weights != null) foreach (var (name, weight) in weights) { int i = skin.sharedMesh.GetBlendShapeIndex(name); if (i >= 0) skin.SetBlendShapeWeight(i, weight); }
+                if (sameBody) rebuilt++; else linked++;
             }
             foreach (var (skin, why) in scan.Unmatched)
             {
@@ -248,7 +342,8 @@ public static partial class OCEcho
         if (newPaths.Count > 0) MoveSkinCurves(avatar, newPaths);
         string line = $"{OutfitTag} {Cfg.Label}: {linked} clone clothes meshes moved onto the clone body ({created} merged bones copied,"
             + $" {removed} unused clothes bones removed)"
-            + (moved > 0 ? $", {moved} clone meshes moved to where the build put yours" : "");
+            + (moved > 0 ? $", {moved} clone meshes moved to where the build put yours" : "")
+            + (rebuilt > 0 ? $", {rebuilt} clone meshes changed like yours in the build" : "");
         if (notes.Count == 0) return line;
         string what = string.Join("; ", notes.Distinct());
         if (Cfg.StopOnLeftOff) throw Failed("the clones cannot wear these (their bones could not be matched), and 'Stop the upload if a clone can't wear something' is on: " + what);
@@ -346,8 +441,7 @@ public static partial class OCEcho
         foreach (var layer in fx.layers) Walk(layer.stateMachine);
         SaveCopies();
         EditorUtility.SetDirty(fx);
-        foreach (var asset in edited) { EditorUtility.SetDirty(asset); AssetDatabase.SaveAssetIfDirty(asset); }
-        AssetDatabase.SaveAssetIfDirty(fx);
+        SaveNow(edited.Append(fx));
     }
 
     static int TakeRestingStates(Transform puppet, Transform root, HashSet<string> echoDriven, Func<Transform, bool> inRig)
@@ -446,6 +540,15 @@ public static partial class OCEcho
                 }
             return map[path] = list;
         }
+        var scaledCopies = new Dictionary<string, List<string>>();
+        List<string> ScaledCopiesOf(string path)
+        {
+            if (scaledCopies.TryGetValue(path, out var list)) return list;
+            list = new List<string>();
+            var wearer = addedBones.Count == 0 || string.IsNullOrEmpty(path) ? null : root.Find(path);
+            if (wearer && addedBones.TryGetValue(wearer, out var copies)) list.AddRange(copies.Where(c => c).Select(c => PathOf(root, c)));
+            return scaledCopies[path] = list;
+        }
         var clips = fx.animationClips.Where(c => c).Distinct().ToArray();
         var looks = LookPairs(root, puppets, InRig);
         string looksNote = TakeLooks(root, looks.Values.SelectMany(l => l));
@@ -469,6 +572,8 @@ public static partial class OCEcho
                 var all = AnimationUtility.GetCurveBindings(clip);
                 rendererToggles += all.Count(b => b.propertyName == "m_Enabled" && typeof(Renderer).IsAssignableFrom(b.type) && !InRig(root.Find(b.path) ?? root));
                 var bindings = all.Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive" && CopiesOf(b.path).Count > 0).ToArray();
+                var scales = all.Where(b => b.type == typeof(Transform) && b.propertyName.StartsWith("m_LocalScale", StringComparison.Ordinal))
+                    .SelectMany(b => ScaledCopiesOf(b.path).Where(p => !all.Any(x => x.path == p && x.propertyName == b.propertyName)).Select(p => (b, p))).ToArray();
                 var allSwaps = AnimationUtility.GetObjectReferenceCurveBindings(clip);
                 var inClip = LooksIn(all.Concat(allSwaps));
                 var shown = all.SelectMany(b => LooksOf(b, inClip).Where(p => MirrorsLook(p, b.propertyName)).Select(p => (b, p.CopyPath))).ToArray();
@@ -480,7 +585,7 @@ public static partial class OCEcho
                     var keys = AnimationUtility.GetObjectReferenceCurve(clip, b);
                     foreach (var p in copies.Where(p => MirrorsSlot(p, b.propertyName, keys))) swaps.Add((EditorCurveBinding.PPtrCurve(p.CopyPath, b.type, b.propertyName), keys));
                 }
-                if (bindings.Length + shown.Length + swaps.Count > 0)
+                if (bindings.Length + shown.Length + swaps.Count + scales.Length > 0)
                 {
                     var target = Writable(clip, folder, ref copied);
                     var newBindings = new List<EditorCurveBinding>();
@@ -490,7 +595,8 @@ public static partial class OCEcho
                         var curve = AnimationUtility.GetEditorCurve(clip, group.Key);
                         foreach (var (b, copyPath) in group) { var to = b; to.path = copyPath; newBindings.Add(to); newCurves.Add(curve); }
                     }
-                    looksAdded += shown.Length + swaps.Count;
+                    foreach (var (b, copyPath) in scales) { newBindings.Add(EditorCurveBinding.FloatCurve(copyPath, b.type, b.propertyName)); newCurves.Add(AnimationUtility.GetEditorCurve(clip, b)); }
+                    looksAdded += shown.Length + swaps.Count + scales.Length;
                     foreach (var binding in bindings)
                     {
                         var curve = AnimationUtility.GetEditorCurve(clip, binding);
@@ -504,7 +610,7 @@ public static partial class OCEcho
                     if (swaps.Count > 0) AnimationUtility.SetObjectReferenceCurves(target, swaps.Select(s => s.to).ToArray(), swaps.Select(s => s.keys).ToArray());
                     edited.Add(target);
                     clipsChanged++;
-                    curvesAdded += newBindings.Count - shown.Length;
+                    curvesAdded += newBindings.Count - shown.Length - scales.Length;
                     result = target;
                 }
             }
@@ -541,8 +647,7 @@ public static partial class OCEcho
             if (!layer.name.StartsWith("OCEcho", StringComparison.Ordinal)) Walk(layer.stateMachine);
         SaveCopies();
         EditorUtility.SetDirty(fx);
-        foreach (var asset in edited) { EditorUtility.SetDirty(asset); AssetDatabase.SaveAssetIfDirty(asset); }
-        AssetDatabase.SaveAssetIfDirty(fx);
+        SaveNow(edited.Append(fx));
 
         var echoDriven = new HashSet<string>(fx.layers.Where(l => l.name.Contains("OCEcho")).SelectMany(l => ClipsOf(l.stateMachine)).Where(c => c).Distinct()
             .SelectMany(c => AnimationUtility.GetCurveBindings(c).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive"
@@ -572,20 +677,21 @@ public static partial class OCEcho
     }
 
     internal static string[] OutfitsLeftBehind(Transform root) =>
-        ScanOutfits(root).SelectMany(s => s.Unlinked.Select(u => PathOf(root, u.puppet.transform))).ToArray();
+        ScanOutfits(root).SelectMany(s => s.Unlinked.Where(u => !s.Rebuilt.Contains(u.puppet)).Select(u => PathOf(s.Puppet, u.puppet.transform))).Distinct().ToArray();
 
     internal const string LeftOffNote = "left off the clones";
+    internal const string OutfitCheckTag = "[OCEchoOutfitCheck]";
 
     internal static string LeftOffWarning(string line)
     {
-        if (line == null || !line.StartsWith(OutfitTag, StringComparison.Ordinal)) return null;
+        if (line == null || !(line.StartsWith(OutfitTag, StringComparison.Ordinal) || line.StartsWith(OutfitCheckTag, StringComparison.Ordinal))) return null;
         int at = line.IndexOf(LeftOffNote, StringComparison.Ordinal);
         return at < 0 ? null : line.Substring(at + LeftOffNote.Length).TrimStart(' ', ',', ':');
     }
 
     internal static string[] LeaveOffLeftBehind(Transform root)
     {
-        var left = ScanOutfits(root).SelectMany(s => s.Unlinked.Select(u => (s.Puppet, u.puppet))).ToArray();
+        var left = ScanOutfits(root).SelectMany(s => s.Unlinked.Where(u => !s.Rebuilt.Contains(u.puppet)).Select(u => (s.Puppet, u.puppet))).ToArray();
         foreach (var (_, skin) in left) { skin.sharedMesh = null; skin.sharedMaterials = new Material[0]; }
         return left.Select(x => PathOf(x.Puppet, x.puppet.transform)).Distinct().ToArray();
     }
@@ -598,6 +704,7 @@ public static partial class OCEcho
     sealed class SceneLook
     {
         public bool SameMesh;
+        public (string name, float weight)[] Weights;
         public HashSet<int> OwnSlots = new HashSet<int>();
     }
     static readonly Dictionary<SkinnedMeshRenderer, SceneLook> sceneLooks = new Dictionary<SkinnedMeshRenderer, SceneLook>();
@@ -608,6 +715,8 @@ public static partial class OCEcho
         return new SceneLook
         {
             SameMesh = copy.sharedMesh == wearer.sharedMesh,
+            Weights = !copy.sharedMesh ? new (string, float)[0]
+                : Enumerable.Range(0, copy.sharedMesh.blendShapeCount).Select(i => (copy.sharedMesh.GetBlendShapeName(i), copy.GetBlendShapeWeight(i))).ToArray(),
             OwnSlots = new HashSet<int>(Enumerable.Range(0, a.Length).Where(i => i >= b.Length || a[i] != b[i]))
         };
     }
@@ -651,13 +760,13 @@ public static partial class OCEcho
 
     static HashSet<int> PlainPlugSlots(SkinnedMeshRenderer copy, SkinnedMeshRenderer wearer)
     {
-        bool Tps(Material m) => m && m.HasProperty("_TPS_PenetratorEnabled") && m.GetFloat("_TPS_PenetratorEnabled") > 0.5f;
         Material[] mine = copy.sharedMaterials, yours = wearer.sharedMaterials;
         return new HashSet<int>(Enumerable.Range(0, yours.Length).Where(i => (IsSpsMaterial(yours[i]) && !(i < mine.Length && IsSpsMaterial(mine[i])))
-            || (Tps(yours[i]) && !(i < mine.Length && Tps(mine[i])))));
+            || (IsTpsMaterial(yours[i]) && !(i < mine.Length && IsTpsMaterial(mine[i])))));
     }
 
     static bool IsSpsMaterial(Material m) => m && m.HasProperty("_SPS_Bake");
+    static bool IsTpsMaterial(Material m) => m && m.HasProperty("_TPS_PenetratorEnabled") && m.GetFloat("_TPS_PenetratorEnabled") > 0.5f;
 
     static string TakeLooks(Transform root, IEnumerable<LookPair> pairs)
     {
@@ -718,6 +827,7 @@ public static partial class OCEcho
     {
         if (property.StartsWith(ShapeCurve, StringComparison.Ordinal))
             return !pair.Face && pair.Shapes.Contains(property);
+        if (property == "m_UpdateWhenOffscreen") return true;
         if (!property.StartsWith(ValueCurve, StringComparison.Ordinal)) return false;
         bool haptic = property.StartsWith(ValueCurve + "_SPS_", StringComparison.Ordinal) || property.StartsWith(ValueCurve + "_TPS_", StringComparison.Ordinal);
         if (pair.OwnSlots.Count > 0 && pair.OwnSlots.Count >= pair.Copy.sharedMaterials.Length) return false;

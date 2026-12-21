@@ -293,6 +293,7 @@ public static partial class OCEcho
     internal static TestResult TestBuild(GameObject root)
     {
         var result = new TestResult();
+        bool stopped = false;
         var copy = UnityEngine.Object.Instantiate(root);
         copy.name = root.name;
         void Log(string message, string stack, LogType type)
@@ -309,7 +310,8 @@ public static partial class OCEcho
         try
         {
             bool sdk = VRC.SDKBase.Editor.BuildPipeline.VRCBuildPipelineCallbacks.OnPreprocessAvatar(copy);
-            result.Passed = sdk && quietFailures.Count == 0;
+            stopped = quietFailures.Count > 0;
+            result.Passed = sdk && !stopped;
             result.Lines.Add($"OCECHO_TEST sdk={sdk} echoFailures={quietFailures.Count}");
             foreach (string failure in quietFailures)
                 if (!result.Errors.Any(e => e.Contains(failure))) result.Errors.Add(failure);
@@ -330,7 +332,7 @@ public static partial class OCEcho
         var cfg = FromSettings(root.GetComponent<EchoEasySettings>(), root);
         void Need(bool needed, string prefix, string what)
         {
-            if (needed && !result.Errors.Any(e => e.Contains("[OCEcho] FAILED")) && !result.Lines.Any(l => l.StartsWith(prefix, StringComparison.Ordinal)))
+            if (needed && !stopped && !result.Lines.Any(l => l.StartsWith(prefix, StringComparison.Ordinal)))
             { result.Passed = false; result.Errors.Add("the " + what + " build step did not run"); }
         }
         Need(true, "[OCEchoFace]", "face");

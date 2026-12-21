@@ -480,6 +480,7 @@ public static partial class OCEcho
                     && r.bones.All(b => !b || b.IsChildOf(source.transform)) && (!r.rootBone || r.rootBone.IsChildOf(source.transform))))
                 && !Cfg.HideNames.Any(n => r.name.Contains(n))
                 && !Cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform))
+                && !(source == root && KeptOutOfUpload(r.transform, root.transform))
                 && (r.sharedMesh || !Cfg.FromTool)).ToArray();
         if (skins.Length == 0 || skins.Any(r => !r.sharedMesh))
             throw Failed("expected enabled default skinned renderers with meshes");

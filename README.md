@@ -49,6 +49,7 @@ how it goes on yours.
 | Clothes on their own armature (VRCFury *Armature Link*, Modular Avatar *Merge Armature*) | Works | Works |
 | Props linked to a bone (VRCFury *Armature Link*) | The prop can float next to the clone | Works |
 | Modular Avatar | Works | Works |
+| Modular Avatar *Shape Changer* (Delete) or *Scale Adjuster* on your body | Not tested | Works: the clones' body changes like yours, also by toggle with *Clones wear every outfit* on. Not when that mesh also has an SPS plug |
 | Poiyomi | Works | Works |
 | lilToon | Works | Works |
 | Marshmallow PB | Not tested | Builds and the body matches you; not tested in VRChat |
@@ -130,6 +131,7 @@ tell everyone's game when to record and when to play, and each player's game rec
   The clothes' own PhysBones (a skirt, a jacket) are not on the clones. A piece of clothing the clones can't follow (its bones
   can't be matched to the clone) is left off the clones, and off your body while you swap with one: the test build and the Console
   say which. Turn on *Stop the upload if a clone can't wear something* to stop the upload instead.
+  Clothes you keep out of the upload (tagged *EditorOnly*, or VRCFury *Delete During Upload*) are not on the clones either.
 - **Plain-mesh props** (some glasses, hats, held items), particles and lights are not on the clone. The window lists them.
 - **Very Poor rank:** clones are a lot of meshes and constraints, so friends may need *Show Avatar*.
 - **PC only.** Not for Quest or phones.

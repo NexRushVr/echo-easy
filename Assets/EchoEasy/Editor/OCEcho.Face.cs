@@ -39,6 +39,7 @@ public static partial class OCEcho
         var map = new Dictionary<string, List<string>>();
         var puppetFace = new Dictionary<(string id, string face), string>();
         var puppets = new List<Transform>();
+        var stillFaces = new HashSet<string>();
         foreach (string id in PuppetIds)
         {
             var anchor = FindAnchor(root, id);
@@ -60,7 +61,7 @@ public static partial class OCEcho
                     if (smr.sharedMesh.vertexCount != face.sharedMesh.vertexCount || smr.bones.Length != face.bones.Length
                         || smr.sharedMesh.bindposes.Length != face.sharedMesh.bindposes.Length)
                     {
-                        if (Cfg.FromTool) continue;
+                        if (Cfg.FromTool) { stillFaces.Add(facePath); continue; }
                         throw Failed($"puppet {id} face mesh {facePath} is not the same source mesh as the wearer's");
                     }
                     smr.sharedMesh = face.sharedMesh;
@@ -71,6 +72,9 @@ public static partial class OCEcho
                 puppetFace[(id, facePath)] = PathOf(root, copy);
             }
         }
+
+        if (stillFaces.Count > 0)
+            Debug.LogWarning($"[OCEcho] {Cfg.Label}: the clones' face does not move: another tool changed your face mesh during the build and the clones' copy no longer matches it ({string.Join(", ", stillFaces)})");
 
         string stillNote = null;
         var stillIds = Cfg.Kind == EchoKind.Still ? PuppetIds.Where(id => id != LiveId).ToArray() : new string[0];
@@ -281,12 +285,20 @@ public static partial class OCEcho
     static void SaveCopies()
     {
         if (unsavedCopies.Count > 0)
-            foreach (var clip in editedInPlace.OfType<AnimationClip>().Where(c => c && AssetDatabase.IsMainAsset(c)))
-            { EditorUtility.SetDirty(clip); AssetDatabase.SaveAssetIfDirty(clip); }
+            SaveNow(editedInPlace.OfType<AnimationClip>().Where(c => c && AssetDatabase.IsMainAsset(c)));
         editedInPlace.Clear();
         foreach (var (copy, path) in unsavedCopies)
             if (copy) AssetDatabase.CreateAsset(copy, AssetDatabase.GenerateUniqueAssetPath(path));
         unsavedCopies.Clear();
+    }
+
+    static void SaveNow(IEnumerable<UnityEngine.Object> assets)
+    {
+        var list = assets.Where(a => a).ToArray();
+        foreach (var asset in list) EditorUtility.SetDirty(asset);
+        AssetDatabase.StartAssetEditing();
+        try { foreach (var asset in list) AssetDatabase.SaveAssetIfDirty(asset); }
+        finally { AssetDatabase.StopAssetEditing(); }
     }
 
     static string Sanitize(string name)

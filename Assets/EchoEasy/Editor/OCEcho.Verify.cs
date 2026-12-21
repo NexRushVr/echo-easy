@@ -136,7 +136,7 @@ public static partial class OCEcho
             throw Failed("clone clothes would stay behind in their rest pose instead of moving with the clone" + (Cfg.FromTool ? ", and 'Stop the upload if a clone can't wear something' is on" : "")
                 + ": " + string.Join(", ", behind.Take(5)));
         if (behind.Length > 0)
-            Debug.LogWarning($"{OutfitTag} {Cfg.Label}: {LeftOffNote} (they would stay behind in their rest pose): " + string.Join(", ", LeaveOffLeftBehind(root.transform)));
+            Debug.LogWarning($"{OutfitCheckTag} {Cfg.Label}: {LeftOffNote} (they would stay behind in their rest pose): " + string.Join(", ", LeaveOffLeftBehind(root.transform)));
         var descriptor = root.GetComponent<VRCAvatarDescriptor>();
         if (!descriptor || !descriptor.expressionParameters || !descriptor.expressionsMenu)
             throw Failed("VRCFury did not merge the Echo expressions");

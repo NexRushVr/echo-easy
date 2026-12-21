@@ -40,6 +40,7 @@ public static partial class OCEcho
         public HashSet<string> Animated = new HashSet<string>();
         public HashSet<string> Live = new HashSet<string>();
         public Dictionary<Motion, Motion> Motions = new Dictionary<Motion, Motion>();
+        public AnimationClip File;
         public int Copied, Moving;
     }
 
@@ -89,6 +90,7 @@ public static partial class OCEcho
                     blendingMode = layer.blendingMode, avatarMask = layer.avatarMask, iKPass = layer.iKPass
                 });
             }
+            if (copy.File) { EditorUtility.SetDirty(copy.File); AssetDatabase.SaveAssetIfDirty(copy.File); }
             if (visemes) { copy.Used.Add("Viseme"); if (fx.parameters.Any(p => p.name == "VisemesEnable")) copy.Used.Add("VisemesEnable"); }
             foreach (string name in copy.Used)
             {
@@ -235,6 +237,16 @@ public static partial class OCEcho
         return StillParam(copy.Id, name);
     }
 
+    static void Keep(Motion motion, StillFaceCopy copy)
+    {
+        if (!copy.File)
+        {
+            copy.File = new AnimationClip { name = "EchoStill" + copy.Id };
+            AssetDatabase.CreateAsset(copy.File, AssetDatabase.GenerateUniqueAssetPath(copy.Folder + "/" + Sanitize(copy.File.name) + ".asset"));
+        }
+        AssetDatabase.AddObjectToAsset(motion, copy.File);
+    }
+
     static Motion CopyMotion(Motion motion, StillFaceCopy copy)
     {
         if (!motion) return motion;
@@ -260,7 +272,7 @@ public static partial class OCEcho
                 AnimationUtility.SetEditorCurve(target, EditorCurveBinding.FloatCurve("", typeof(Animator), StillParam(copy.Id, b.propertyName)), AnimationUtility.GetEditorCurve(clip, b));
             }
             AnimationUtility.SetAnimationClipSettings(target, AnimationUtility.GetAnimationClipSettings(clip));
-            AssetDatabase.CreateAsset(target, AssetDatabase.GenerateUniqueAssetPath(copy.Folder + "/" + Sanitize(target.name) + ".anim"));
+            Keep(target, copy);
             result = target;
         }
         else if (motion is BlendTree tree)
@@ -282,7 +294,7 @@ public static partial class OCEcho
                 children.Add(c);
             }
             target.children = children.ToArray();
-            AssetDatabase.CreateAsset(target, AssetDatabase.GenerateUniqueAssetPath(copy.Folder + "/" + Sanitize("EchoStill" + copy.Id + "_" + tree.name) + ".asset"));
+            Keep(target, copy);
             result = target;
         }
         else result = motion;
