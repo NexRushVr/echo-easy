@@ -330,7 +330,7 @@ public static partial class OCEcho
         var cfg = FromSettings(root.GetComponent<EchoEasySettings>(), root);
         void Need(bool needed, string prefix, string what)
         {
-            if (needed && !result.Lines.Any(l => l.StartsWith(prefix, StringComparison.Ordinal)))
+            if (needed && !result.Errors.Any(e => e.Contains("[OCEcho] FAILED")) && !result.Lines.Any(l => l.StartsWith(prefix, StringComparison.Ordinal)))
             { result.Passed = false; result.Errors.Add("the " + what + " build step did not run"); }
         }
         Need(true, "[OCEchoFace]", "face");

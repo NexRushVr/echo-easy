@@ -52,6 +52,7 @@ public static partial class OCEcho
         public bool ForeignBody => !string.IsNullOrEmpty(BodyRoot) || !string.IsNullOrEmpty(BodyName);
         public bool Ghost => FromTool && ForeignBody;
         public bool EveryOutfit;
+        public bool StopOnLeftOff;
     }
 
     internal const string ForeignArmatureName = "EchoArmature";
@@ -100,7 +101,7 @@ public static partial class OCEcho
             Toes = s.toes, SmoothToggle = s.smoothCurve && s.kind == EchoEasySettings.CloneKind.Loop, SeamOverride = s.loopBlendSeconds,
             BodyObject = string.IsNullOrEmpty(s.cloneBody) ? null : settings.cloneBody, BodyName = s.cloneBody, SpsFromBody = s.spsFromStandIn,
             StartPoseSeam = settings.dataVersion >= EchoEasySettings.DataVersion,
-            EveryOutfit = s.everyOutfit
+            EveryOutfit = s.everyOutfit, StopOnLeftOff = settings.stopIfClonesCantWear
         };
     }
 

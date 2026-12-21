@@ -37,6 +37,29 @@ No paid add-ons, no server, no account. If you can upload an avatar, you can do 
 - VRChat Avatars SDK: tested with 3.10.5 to 3.10.7; also compiles on 3.7.6 to 3.10.0.
 - [VRCFury](https://vrcfury.com) (free). Tested with 1.1426, 1.1437 and 1.1544.
 
+## Which version for my avatar?
+
+What we tested Echo Easy with, in Unity and an avatar emulator. **0.2.5 is a beta** and has not been tried in VRChat yet. Tell us
+how it goes on yours.
+
+| Your avatar uses | 0.2.4 (stable) | 0.2.5 (beta) |
+| --- | --- | --- |
+| VRCFury only (outfits as object toggles) | Works. Outfits left on in Unity can all show on clones | Works |
+| VRCFury outfits with color, material or shape toggles | Clones keep the colors and shapes from Unity | Works: clones follow them |
+| Clothes on their own armature (VRCFury *Armature Link*, Modular Avatar *Merge Armature*) | Works | Works |
+| Props linked to a bone (VRCFury *Armature Link*) | The prop can float next to the clone | Works |
+| Modular Avatar | Works | Works |
+| Poiyomi | Works | Works |
+| lilToon | Works | Works |
+| Marshmallow PB | Not tested | Builds and the body matches you; not tested in VRChat |
+| SPS with VRCFury 1.1437 (SPS 2) | Clones can carry SPS | Clones can carry SPS (off at start on new setups) |
+| SPS with newer VRCFury (SPS 3) | Clones have no SPS | Clones have no SPS |
+| Ears moved by face tracking | They stay still on clones | They stay still on clones |
+| AAO Trace And Optimize, d4rkAvatarOptimizer | Skipped while clones are on | Skipped while clones are on |
+
+If your avatar has outfit, color or shape toggles, get **0.2.5** (turn on *Show pre-release packages* in ALCOM / VCC).
+Otherwise 0.2.4 works as well.
+
 ## Install with ALCOM / VCC
 
 1. Add the [VRCFury listing](https://vcc.vrcfury.com) first.
@@ -104,7 +127,9 @@ tell everyone's game when to record and when to play, and each player's game rec
   *Clones wear every outfit* to keep only what is on when you add the clones (fewer meshes on each clone); press *Update clones* after
   changing it. Clothes you switch by turning the renderer on and off (not the object) stay the way they were when you added
   the clones. Clones added with 0.2.3 or older keep the outfits they were added with until you press *Update clones*.
-  The clothes' own PhysBones (a skirt, a jacket) are not on the clones.
+  The clothes' own PhysBones (a skirt, a jacket) are not on the clones. A piece of clothing the clones can't follow (its bones
+  can't be matched to the clone) is left off the clones, and off your body while you swap with one: the test build and the Console
+  say which. Turn on *Stop the upload if a clone can't wear something* to stop the upload instead.
 - **Plain-mesh props** (some glasses, hats, held items), particles and lights are not on the clone. The window lists them.
 - **Very Poor rank:** clones are a lot of meshes and constraints, so friends may need *Show Avatar*.
 - **PC only.** Not for Quest or phones.

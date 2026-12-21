@@ -33,6 +33,9 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
     [Tooltip("Clones get every outfit on your avatar (also the ones that are off now) and switch outfits with you. Off: clones only wear what is on when you add them (fewer meshes on each clone).")]
     public bool everyOutfit = true;
 
+    [Tooltip("Off: a piece of clothing the clones cannot wear is left off them and off your body while you swap, with a warning in the test build and the Console. On: the upload stops instead.")]
+    public bool stopIfClonesCantWear;
+
     public const int DataVersion = 2;
     [HideInInspector] public int dataVersion;
 

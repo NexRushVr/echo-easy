@@ -40,6 +40,8 @@ internal static class EchoEasyText
 
     public static readonly GUIContent EveryOutfit = C("Clones wear every outfit", "The clones get every outfit on your avatar, also the ones that are off now, and follow your toggles: outfits, colors and body shapes. Off: the clones only wear what is on when you add them (fewer meshes on each clone). Press Update after changing it.");
 
+    public static readonly GUIContent StopIfCantWear = C("Stop the upload if a clone can't wear something", "Off: a piece of clothing the clones can't wear (it would stay behind in its rest pose) is left off the clones (and off your body while you swap with one), and the test build says which one. On: the upload stops instead, so you can fix it first.");
+
     public static readonly GUIContent SpsCarry = C("Clones carry SPS", "Off = the clones are just copies of you, with no plugs or sockets. Saves contacts and lifts the 4-clone SPS limit. Your own SPS is not touched.");
     public static readonly GUIContent SpsStart = C("Clones start with SPS on", "On: a placed clone shows its plug and takes any plug right away, whatever your own toggle says. Off: you turn it on per clone in the game menu.");
     public static readonly GUIContent SpsPieces = C("SPS pieces on the clones", "Each plug and socket you tick is copied onto every clone. Each copy costs contacts (VRChat allows 256 per avatar), so untick what the clones do not need.");

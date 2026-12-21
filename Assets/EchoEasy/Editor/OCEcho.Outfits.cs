@@ -249,7 +249,10 @@ public static partial class OCEcho
         string line = $"{OutfitTag} {Cfg.Label}: {linked} clone clothes meshes moved onto the clone body ({created} merged bones copied,"
             + $" {removed} unused clothes bones removed)"
             + (moved > 0 ? $", {moved} clone meshes moved to where the build put yours" : "");
-        return notes.Count == 0 ? line : line + "; left off the clones (their bones could not be matched): " + string.Join("; ", notes.Distinct());
+        if (notes.Count == 0) return line;
+        string what = string.Join("; ", notes.Distinct());
+        if (Cfg.StopOnLeftOff) throw Failed("the clones cannot wear these (their bones could not be matched), and 'Stop the upload if a clone can't wear something' is on: " + what);
+        return line + "; " + LeftOffNote + " (their bones could not be matched): " + what;
     }
 
     static SkinnedMeshRenderer MoveSkin(Transform puppet, Transform root, SkinnedMeshRenderer skin, SkinnedMeshRenderer wearer, ref int created)
@@ -570,6 +573,22 @@ public static partial class OCEcho
 
     internal static string[] OutfitsLeftBehind(Transform root) =>
         ScanOutfits(root).SelectMany(s => s.Unlinked.Select(u => PathOf(root, u.puppet.transform))).ToArray();
+
+    internal const string LeftOffNote = "left off the clones";
+
+    internal static string LeftOffWarning(string line)
+    {
+        if (line == null || !line.StartsWith(OutfitTag, StringComparison.Ordinal)) return null;
+        int at = line.IndexOf(LeftOffNote, StringComparison.Ordinal);
+        return at < 0 ? null : line.Substring(at + LeftOffNote.Length).TrimStart(' ', ',', ':');
+    }
+
+    internal static string[] LeaveOffLeftBehind(Transform root)
+    {
+        var left = ScanOutfits(root).SelectMany(s => s.Unlinked.Select(u => (s.Puppet, u.puppet))).ToArray();
+        foreach (var (_, skin) in left) { skin.sharedMesh = null; skin.sharedMaterials = new Material[0]; }
+        return left.Select(x => PathOf(x.Puppet, x.puppet.transform)).Distinct().ToArray();
+    }
 }
 
 public static partial class OCEcho
@@ -759,7 +778,7 @@ public sealed class OCEchoOutfitBuild : IVRCSDKPreprocessAvatarCallback
         {
             string line = OCEcho.LinkOutfits(avatarGameObject);
             if (!string.IsNullOrEmpty(output)) OCEcho.WriteEvidence(Path.Combine(output, "echo-outfits.txt"), line + "\n");
-            Debug.Log(line);
+            if (OCEcho.LeftOffWarning(line) != null) Debug.LogWarning(line); else Debug.Log(line);
             return true;
         }
         catch (Exception ex)

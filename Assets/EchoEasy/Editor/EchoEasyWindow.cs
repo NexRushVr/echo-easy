@@ -262,6 +262,7 @@ public sealed class EchoEasyWindow : EditorWindow
 
         EditorGUILayout.Space();
         s.everyOutfit = EditorGUILayout.Toggle(T.EveryOutfit, s.everyOutfit);
+        s.stopIfClonesCantWear = EditorGUILayout.Toggle(T.StopIfCantWear, s.stopIfClonesCantWear);
         var so = new SerializedObject(s);
         EditorGUILayout.PropertyField(so.FindProperty("hideOnClones"), T.Hide, true);
         so.ApplyModifiedProperties();
@@ -430,6 +431,8 @@ public sealed class EchoEasyWindow : EditorWindow
             EditorGUILayout.LabelField($"Constraints {lastTest.constraints.total} / {OCEcho.SdkConstraintCap}   Contacts {lastTest.contacts.total} / {OCEcho.SdkContactCap}"
                 + $"   PhysBones {lastTest.physBones.total} / {OCEcho.PhysBoneCap}");
         foreach (var error in lastTest.errors.Distinct().Take(8)) EditorGUILayout.HelpBox(error, MessageType.Error);
+        foreach (string left in lastTest.lines.Select(OCEcho.LeftOffWarning).Where(w => w != null).Take(4))
+            EditorGUILayout.HelpBox("Some clothes are left off the clones (and off you while you swap) because they can't follow them " + left, MessageType.Warning);
         foreach (var line in lastTest.lines.Take(40)) EditorGUILayout.LabelField(line, EditorStyles.wordWrappedMiniLabel);
         EditorGUILayout.LabelField("Report (for tools and agents): " + EchoEasyReport.Folder, EditorStyles.miniLabel);
     }
