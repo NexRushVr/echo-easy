@@ -64,8 +64,7 @@ tools below, get **0.2.5** (turn on *Show pre-release packages* in ALCOM / VCC).
 | AAO *Merge Skinned Mesh* | Not yet: merged clothes that have their own armature are missing on clones, and shape toggles on a merged mesh don't reach them | Not yet, same as 0.2.4. The test build names the missing clothes |
 | Mesh simplifiers: Meshia, lilNDMFMeshSimplifier | Clones keep the full mesh | Works |
 | TexTransTool *AtlasTexture*, Avatar Compressor | Works, but clones don't follow color and shape toggles | Works |
-| Modular Avatar *Floor Adjuster*, Floor Adjuster *by skeleton* | Works | Works |
-| Floor Adjuster *by scale* | Clones keep the size from Unity, so they are a little bigger or smaller than you | Same as 0.2.4 |
+| Modular Avatar *Floor Adjuster*, Floor Adjuster *by skeleton* or *by scale* | Works | Works |
 | AAO *Trace And Optimize*, d4rkAvatarOptimizer | Skipped while clones are on | Skipped while clones are on |
 
 **Everything else**
@@ -75,7 +74,7 @@ tools below, get **0.2.5** (turn on *Show pre-release packages* in ALCOM / VCC).
 | GoGo Loco (VRCFury or Modular Avatar version) | Works | Works |
 | Face tracking (VRCFT templates) | Works. Ears it moves stay still on clones | Works. Ears it moves stay still on clones |
 | Avatar Limb Scaling | Works. Clones keep the arm and leg length from Unity | Works. Clones keep the arm and leg length from Unity |
-| Echo Portals | Add the clones **first**, then Echo Portals (see below) | Add the clones **first**, then Echo Portals (see below) |
+| Echo Portals | Add the clones **first**, then Echo Portals. Not with Echo Portals 0.2.7 (see below) | Add the clones **first**, then Echo Portals. Not with Echo Portals 0.2.7 (see below) |
 | Poiyomi, lilToon | Works | Works |
 | Marshmallow PB | Not tested | Builds, and the body matches you in Unity |
 | SPS with VRCFury 1.1437 (SPS 2) | Clones can carry SPS | Clones can carry SPS (off at start on new setups) |
@@ -87,13 +86,16 @@ texture tool on one avatar.
 **Echo Portals and clones on one avatar:** if Echo Portals was there first, every clone gets a second body when you open a portal.
 Remove Echo Portals, add the clones, then install Echo Portals again. Do the same when you press *Update clones*.
 
+**Upload stops with "a non-Echo layer comes after the swap body layer"?** Echo Portals 0.2.7 does this when a looping clone can swap places.
+Use Echo Portals 0.2.6 for now. If your avatar also has SPS, 0.2.6 stops too: turn off *can swap* for every clone and update the clones as above.
+
 <details>
 <summary>Versions we tested with</summary>
 
 VRCFury 1.1437, 1.1544 and 1.1563 (1.1426 with older Echo Easy versions) · Modular Avatar 1.18.7, 1.19.5 and 1.20.1 · AAO 1.9.26 · Poiyomi Pro 11.0.42 ·
 lilToon 2.3.4 and 2.4.1 · lilycalInventory 1.5.2 · Avatar Menu Creator for MA 1.39.0 · Meshia 3.3.1 · lilNDMFMeshSimplifier 0.3.0 · TexTransTool 1.0.2 ·
 Avatar Compressor 0.9.0 · Floor Adjuster 1.1.2 · GoGo Loco 1.8.6 · Avatar Limb Scaling 1.2.0 · VRCFT templates 7.0.5 ·
-Echo Portals 0.2.6
+Echo Portals 0.2.6 and 0.2.7
 
 </details>
 
