@@ -104,7 +104,7 @@ public static partial class OCEcho
                     + "): rename one of them in the hierarchy, or tick both the same");
             var shown = (cfg.Ghost ? cfg.BodyObject : root).transform;
             e.NotCopied = shown.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && r.GetComponent<MeshFilter>() && r.GetComponent<MeshFilter>().sharedMesh
-                && !InEchoObject(root.transform, r.transform) && !InPortalRig(r.transform, root.transform) && !cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform))).Select(r => r.name).Distinct().ToArray();
+                && !InEchoObject(root.transform, r.transform) && !InPortalRig(r.transform, root.transform) && !(cfg.Sps && OnPlug(r.transform)) && !cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform))).Select(r => r.name).Distinct().ToArray();
             var animator = root.GetComponent<Animator>();
             var channels = GetChannels(animator);
             e.Channels = channels.Length;
@@ -176,6 +176,7 @@ public static partial class OCEcho
     {
         var settings = root.GetComponent<EchoEasySettings>();
         if (!settings) throw Failed("add Echo Easy settings first");
+        EndUndo();
         var preflight = EstimateFor(root, settings);
         if (preflight.Error != null) throw Failed(preflight.Error);
         CheckRemovable(root);
@@ -194,6 +195,8 @@ public static partial class OCEcho
                 foreach (var p in previous) p.t.SetParent(aside.transform, false);
             }
             settings.builtVersion = 0;
+            var pieces = new HashSet<string>(SpsPieces(root).Select(p => p.path));
+            settings.spsSkip?.RemoveAll(path => !pieces.Contains(path));
             Generate(root, report);
         }
         catch
@@ -217,8 +220,11 @@ public static partial class OCEcho
         return report.ToString();
     }
 
+    static void EndUndo() => Undo.FlushUndoRecordObjects();
+
     internal static int Remove(GameObject root)
     {
+        EndUndo();
         CheckRemovable(root);
         int removed = 0;
         foreach (var t in TopEchoObjects(root))

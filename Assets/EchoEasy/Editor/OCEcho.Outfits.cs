@@ -22,12 +22,15 @@ public static partial class OCEcho
 
     static readonly Dictionary<SkinnedMeshRenderer, SkinnedMeshRenderer> wearerSkinOf = new Dictionary<SkinnedMeshRenderer, SkinnedMeshRenderer>();
 
+    static readonly HashSet<Transform> hiddenAtStart = new HashSet<Transform>();
+
     internal static void RememberOutfits(GameObject avatar)
     {
-        wearerSkinOf.Clear(); sceneLooks.Clear(); cloneBoneOf.Clear(); merges.Clear(); refusedMerges.Clear(); offInScene.Clear();
+        wearerSkinOf.Clear(); sceneLooks.Clear(); cloneBoneOf.Clear(); merges.Clear(); refusedMerges.Clear(); offInScene.Clear(); hiddenAtStart.Clear();
         var config = ConfigFor(avatar);
         if (config == null) return;
         Configure(config);
+        hiddenAtStart.UnionWith(Cfg.HideObjects.Where(h => h).SelectMany(h => h.GetComponentsInChildren<Transform>(true)));
         if (Cfg.ForeignBody) return;
         var root = avatar.transform;
         foreach (string id in PuppetIds)
@@ -41,7 +44,7 @@ public static partial class OCEcho
                 var wearer = FindIn(root, puppet, skin.transform);
                 var wearerSkin = wearer ? wearer.GetComponent<SkinnedMeshRenderer>() : null;
                 if (wearerSkin && InPortalRig(wearer, root)) { skin.sharedMesh = null; skin.sharedMaterials = new Material[0]; continue; }
-                if (wearerSkin && KeptOutOfUpload(wearer, root))
+                if (wearerSkin && (KeptOutOfUpload(wearer, root) || Cfg.HideObjects.Any(h => h && wearer.IsChildOf(h.transform))))
                 {
                     if (!HasTwin(wearer, root) && FindIn(puppet, root, wearer) == skin.transform) { skin.sharedMesh = null; skin.sharedMaterials = new Material[0]; }
                     continue;
@@ -185,7 +188,8 @@ public static partial class OCEcho
             host.sharedMaterials = target.sharedMaterials;
             for (int i = 0; i < target.sharedMesh.blendShapeCount; i++) host.SetBlendShapeWeight(i, target.GetBlendShapeWeight(i));
             sceneLooks[host] = CompareLook(host, target);
-            offInScene.Remove(host);
+            if (target.enabled || curves.Any(b => b.path == targetPath && b.propertyName == "m_Enabled" && b.type == typeof(SkinnedMeshRenderer))) offInScene.Remove(host);
+            else offInScene.Add(host);
             foreach (var (_, copy) in gone.Skip(1)) { copy.sharedMesh = null; copy.sharedMaterials = new Material[0]; wearerSkinOf.Remove(copy); }
             created = made;
             removed += RemoveUnusedBones(note.Puppet, stale);
@@ -413,7 +417,7 @@ public static partial class OCEcho
         int linked = 0, rebuilt = 0, created = 0, removed = 0, moved = 0;
         var notes = new List<string>();
         var newPaths = new Dictionary<string, string>();
-        var plugs = Cfg.Sps ? root.GetComponentsInChildren<Transform>(true).Where(t => t.name == "BakedSpsPlug" && !InEchoObject(root, t)
+        var plugs = Cfg.Sps ? root.GetComponentsInChildren<Transform>(true).Where(t => IsPlugBake(t) && !InEchoObject(root, t)
             && !Cfg.SpsSkip.Select(SpsPieceName).Contains(BakedPieceName(t))).ToArray() : new Transform[0];
         addedBones.Clear(); ignoredByPhysBones.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear(); spsSkins.Clear();
         foreach (var chain in root.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true))

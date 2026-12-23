@@ -118,7 +118,7 @@ public static partial class OCEcho
         root.GetComponentsInChildren<MonoBehaviour>(true).Any(c => c && (c.GetType().FullName == "VF.Component.VRCFuryHapticPlug"
             || c.GetType().FullName == "VF.Component.VRCFuryHapticSocket" || c.GetType().Name == "VRCFuryHapticPlug"
             || c.GetType().Name == "VRCFuryHapticSocket"))
-        || root.GetComponentsInChildren<Transform>(true).Any(t => t.name == "BakedSpsSocket" || t.name == "BakedSpsPlug");
+        || root.GetComponentsInChildren<Transform>(true).Any(t => IsSpsBake(t));
 
     static readonly Dictionary<int, EchoConfig> BuildConfigs = new Dictionary<int, EchoConfig>();
     internal static void RememberBuildConfig(GameObject avatar)
@@ -352,8 +352,8 @@ public static partial class OCEcho
             if (plug || socket) pieces.Add((PathOf(root.transform, c.transform), plug));
         }
         foreach (var t in root.GetComponentsInChildren<Transform>(true))
-            if ((t.name == "BakedSpsPlug" || t.name == "BakedSpsSocket") && t.parent && !InEchoObject(root.transform, t))
-                pieces.Add((PathOf(root.transform, t.parent), t.name == "BakedSpsPlug"));
+            if (IsSpsBake(t) && t.parent && !InEchoObject(root.transform, t))
+                pieces.Add((PathOf(root.transform, t.parent), IsPlugBake(t)));
         return pieces.GroupBy(p => p.path).Select(g => g.First()).ToList();
     }
 
@@ -483,7 +483,8 @@ public static partial class OCEcho
                     && r.bones.All(b => !b || b.IsChildOf(source.transform)) && (!r.rootBone || r.rootBone.IsChildOf(source.transform))))
                 && !Cfg.HideNames.Any(n => r.name.Contains(n))
                 && !Cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform))
-                && !(source == root && (KeptOutOfUpload(r.transform, root.transform) || InPortalRig(r.transform, root.transform)))
+                && !KeptOutOfUpload(r.transform, source.transform)
+                && !(source == root && InPortalRig(r.transform, root.transform))
                 && (r.sharedMesh || !Cfg.FromTool)).ToArray();
         if (skins.Length == 0 || skins.Any(r => !r.sharedMesh))
             throw Failed("expected enabled default skinned renderers with meshes");
@@ -506,7 +507,14 @@ public static partial class OCEcho
         foreach (var clone in clones) clone.Hud = BuildHud(animator, clone, hudAssets);
         foreach (var clone in clones) clone.Front = BuildFrontHud(root, animator, clone, hudAssets);
         BuildFx(root, clones, assets, report);
+        var placed = root.GetComponentsInChildren<Transform>(true).Select(t => (t, position: t.localPosition, rotation: t.localRotation, scale: t.localScale)).ToArray();
         animator.Rebind();
+        foreach (var (t, position, rotation, scale) in placed)
+        {
+            if (t.localPosition != position) t.localPosition = position;
+            if (t.localRotation != rotation) t.localRotation = rotation;
+            if (t.localScale != scale) t.localScale = scale;
+        }
         foreach (var c in channels)
             if (animator.GetBoneTransform(c.Bone) != c.Live)
                 throw Failed($"the wearer's Animator binds {c.Bone} to {PathOf(root.transform, animator.GetBoneTransform(c.Bone))} instead of its own bone");

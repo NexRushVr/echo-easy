@@ -116,6 +116,7 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
         public bool spsFromStandIn;
         public List<string> spsSkip = new List<string>();
         public float cloneSize = 1f;
+        public List<string> hiddenOnClones = new List<string>();
         public bool everyOutfit;
     }
 
@@ -127,6 +128,7 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
             swap = new List<bool>(swap.GetRange(0, Math.Min(swap.Count, Math.Max(0, clones)))),
             clonesStartWithSps = clonesStartWithSps, menuFolder = menuFolder ?? "", everyOutfit = everyOutfit, cloneSize = ClampSize(cloneSize)
         };
+        foreach (var hidden in hideOnClones) if (hidden) c.hiddenOnClones.Add(PathFrom(hidden.transform));
         if (Legacy) return c;
         c.kind = kind;
         c.hands = hands;
@@ -140,6 +142,13 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
         return c;
     }
 
+    string PathFrom(Transform t)
+    {
+        string path = t.name;
+        for (t = t.parent; t && t != transform; t = t.parent) path = t.name + "/" + path;
+        return path;
+    }
+
     public Choices Built() => builtVersion > 0 && !string.IsNullOrEmpty(builtJson) ? JsonUtility.FromJson<Choices>(builtJson) : null;
 
     public bool ChangedSinceAdd
@@ -149,7 +158,9 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
             if (builtVersion <= 0) return false;
             var current = Current();
             if (BuiltBeforeEveryOutfit) current.everyOutfit = false;
-            return JsonUtility.ToJson(Built()) != JsonUtility.ToJson(current);
+            var built = Built();
+            if (!builtJson.Contains("\"hiddenOnClones\"")) built.hiddenOnClones = current.hiddenOnClones;
+            return JsonUtility.ToJson(built) != JsonUtility.ToJson(current);
         }
     }
 

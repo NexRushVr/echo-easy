@@ -199,7 +199,7 @@ public static partial class OCEcho
         }
         foreach (var t in root.GetComponentsInChildren<Transform>(true))
         {
-            if (!SpsBakeNames.Contains(t.name)) continue;
+            if (!IsSpsBake(t)) continue;
             if (!InEcho(t)) { Add(t, typeof(GameObject), "m_IsActive", 0f, t.gameObject.activeSelf ? 1f : 0f, false); wearerBakes++; }
             else if (livePuppet && t.IsChildOf(livePuppet))
             {

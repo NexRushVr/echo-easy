@@ -43,7 +43,7 @@ internal sealed class EchoEasyReport
         {
             if (string.IsNullOrEmpty(timestamp)) timestamp = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz");
             if (string.IsNullOrEmpty(unity)) unity = Application.unityVersion;
-            tool = EchoEasyAbout.Version; vrcfury = EchoEasyAbout.VrcFuryVersion; sdk = EchoEasyAbout.SdkVersion;
+            tool = EchoEasyAbout.Release; vrcfury = EchoEasyAbout.VrcFuryVersion; sdk = EchoEasyAbout.SdkVersion;
             string folder = Folder;
             Directory.CreateDirectory(folder);
             string safeKind = string.IsNullOrEmpty(kind) ? "report" : kind;

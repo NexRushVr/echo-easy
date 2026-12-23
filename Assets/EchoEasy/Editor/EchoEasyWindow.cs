@@ -59,7 +59,7 @@ public sealed class EchoEasyWindow : EditorWindow
     {
         EditorGUILayout.LabelField("Echo Easy", EditorStyles.boldLabel);
         EditorGUILayout.LabelField("Record yourself, and a clone replays it where you placed it.", EditorStyles.wordWrappedMiniLabel);
-        EditorGUILayout.LabelField("Version " + EchoEasyAbout.Version, EditorStyles.miniLabel);
+        EditorGUILayout.LabelField("Version " + EchoEasyAbout.Release, EditorStyles.miniLabel);
         EditorGUILayout.Space();
         if (!EchoEasyAbout.HasVrcFury)
         {
@@ -84,7 +84,8 @@ public sealed class EchoEasyWindow : EditorWindow
         {
             if (GUILayout.Button("Start: set up Echo Easy on this avatar", GUILayout.Height(32)))
             {
-                settings = Undo.AddComponent<EchoEasySettings>(root);
+                settings = root.AddComponent<EchoEasySettings>();
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(root.scene);
                 settings.posesPerSecond = 8;
                 settings.poses = 40;
                 settings.clones = 1;
@@ -93,7 +94,11 @@ public sealed class EchoEasyWindow : EditorWindow
             return;
         }
 
-        if (cachedFor != root) { Invalidate(); cachedFor = root; }
+        if (cachedFor != root)
+        {
+            if (cachedFor) { lastTest = null; message = ""; goalWhy = ""; }
+            Invalidate(); cachedFor = root;
+        }
         if (ClampClones(settings)) { OCEcho.SaveSettings(settings); Invalidate(); }
         var estimate = cachedEstimate ?? (cachedEstimate = OCEcho.EstimateFor(root, settings));
         DrawGoals(settings, estimate);

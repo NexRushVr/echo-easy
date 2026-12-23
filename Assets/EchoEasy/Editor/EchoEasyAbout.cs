@@ -6,6 +6,8 @@ using UnityEngine;
 internal static class EchoEasyAbout
 {
     public const string Version = "0.2.5";
+    const string Beta = "";
+    public static string Release => Beta.Length > 0 ? Version + "-" + Beta : Version;
 
     public const string NeedsVrcFury = "Echo Easy needs VRCFury, and this project does not have it. Add VRCFury to the project in the"
         + " VRChat Creator Companion (it is free), then come back to this window.";

@@ -14,7 +14,10 @@ using VRC.SDKBase.Editor.BuildPipeline;
 
 public static partial class OCEcho
 {
-    static readonly string[] SpsBakeNames = { "BakedSpsSocket", "BakedSpsPlug" };
+    static readonly System.Text.RegularExpressions.Regex SpsBakeName = new System.Text.RegularExpressions.Regex(@"^BakedSps(Socket|Plug)(_\d+)?$");
+    internal static bool IsSpsBake(Transform t) => SpsBakeName.IsMatch(t.name);
+    internal static bool IsPlugBake(Transform t) => t.name.StartsWith("BakedSpsPlug", StringComparison.Ordinal) && IsSpsBake(t);
+    internal static bool OnPlug(Transform t) => t.GetComponentsInParent<MonoBehaviour>(true).Any(c => c && c.GetType().Name == "VRCFuryHapticPlug");
     const float CloneErection = 0.7f;
 
     internal static string MirrorSps(GameObject avatar)
@@ -32,31 +35,50 @@ public static partial class OCEcho
         var anchors = PuppetIds.Select(id => FindAnchor(root, id)).ToArray();
         if (anchors.Any(a => !a)) throw Failed("an Echo anchor is missing");
         bool InEcho(Transform t) => anchors.Any(a => t.IsChildOf(a));
-        var allBakes = root.GetComponentsInChildren<Transform>(true).Where(t => SpsBakeNames.Contains(t.name) && !InEcho(t)).ToArray();
+        var allBakes = root.GetComponentsInChildren<Transform>(true).Where(t => IsSpsBake(t) && !InEcho(t)).ToArray();
         if (allBakes.Length == 0) throw Failed("no baked SPS objects on the wearer (VRCFury SPS plug or socket expected)");
         var skipNames = new HashSet<string>(Cfg.SpsSkip.Select(SpsPieceName));
         var bakeNames = allBakes.Select(BakedPieceName).ToArray();
         foreach (string skipped in skipNames)
-            if (!bakeNames.Contains(skipped)) throw Failed("SPS piece '" + skipped + "' was not found among the baked SPS objects (" + string.Join(", ", bakeNames) + ")");
+            if (!bakeNames.Contains(skipped)) throw Failed("the SPS piece '" + skipped + "' that you left off the clones is not on the avatar any more (removed or renamed). Open Tools > Echo Easy, check the SPS list and press Update clones. SPS on the avatar now: " + string.Join(", ", bakeNames));
         var bakes = allBakes.Where(b => !skipNames.Contains(BakedPieceName(b))).ToArray();
         if (bakes.Length == 0) throw Failed("every SPS piece is unticked, but the clones were built with SPS");
-        if (bakes.Any(b => b.name == "BakedSpsPlug") != Cfg.SpsPlug || bakes.Any(b => b.name != "BakedSpsPlug") != Cfg.SpsSockets)
-            throw Failed($"SPS pieces at build (plug {bakes.Any(b => b.name == "BakedSpsPlug")}, sockets {bakes.Any(b => b.name != "BakedSpsPlug")})"
+        if (bakes.Any(b => IsPlugBake(b)) != Cfg.SpsPlug || bakes.Any(b => !IsPlugBake(b)) != Cfg.SpsSockets)
+            throw Failed($"SPS pieces at build (plug {bakes.Any(b => IsPlugBake(b))}, sockets {bakes.Any(b => !IsPlugBake(b))})"
                 + $" differ from the clone switches (plug {Cfg.SpsPlug}, sockets {Cfg.SpsSockets})");
-        var plugBakes = bakes.Where(b => b.name == "BakedSpsPlug").ToArray();
+        var plugBakes = bakes.Where(b => IsPlugBake(b)).ToArray();
         var puppet0 = FindAnchor(root, Cfg.Ids[0]).Find(Prefix(Cfg.Ids[0]) + "PuppetAnchor/Puppet");
         string wearerArmature = ArmatureNameOf(root);
         bool OnPuppet(Transform t) => puppet0 && !OfMovedPlug(t) && puppet0.Find(PuppetRelPath(PathOf(root, t), wearerArmature));
-        var plugSkins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
-            .Where(r => !InEcho(r.transform) && r.sharedMesh && !OnPuppet(r.transform) && !placedSkins.Contains(r)
-                && (movedPlugSkins.Contains(r) || r.bones.Any(bone => bone && !OnPuppet(bone) && plugBakes.Any(p => p.IsChildOf(bone))))).ToArray();
-        var plugBones = new HashSet<Transform>(plugSkins.SelectMany(r => r.bones).Where(b => b));
         var plugObjects = plugBakes.Select(b => b.parent).Where(b => b).ToArray();
+        var humanBones = new HashSet<Transform>(HumanBones(avatar.GetComponent<Animator>()));
+        bool Hidden(SkinnedMeshRenderer r) => hiddenAtStart.Contains(r.transform) || Cfg.HideObjects.Any(h => h && r.transform.IsChildOf(h.transform));
+        var head = avatar.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
+        var faces = new[] { descriptor.VisemeSkinnedMesh, descriptor.customEyeLookSettings.eyelidsSkinnedMesh };
+        var ownMeshes = new HashSet<Transform>(plugObjects.Where(plugMeshes.ContainsKey).SelectMany(p => plugMeshes[p]));
+        var leftOff = new HashSet<Transform>(plugMeshes.Where(p => !plugObjects.Contains(p.Key)).SelectMany(p => p.Value).Where(t => !ownMeshes.Contains(t)));
+        bool unread = plugObjects.Any(p => !plugMeshes.ContainsKey(p));
+        bool BonesOnPlug(SkinnedMeshRenderer r) => r.bones.Any(bone => bone && plugObjects.Any(p => bone.IsChildOf(p)));
+        bool OwnMesh(SkinnedMeshRenderer r) => ownMeshes.Contains(r.transform)
+            || unread && !leftOff.Contains(r.transform) && (RiggedFor(r, plugBakes) || BonesOnPlug(r) && r.sharedMaterials.Any(m => IsSpsMaterial(m) || IsTpsMaterial(m)));
+        var toyOf = new Dictionary<SkinnedMeshRenderer, bool>();
+        bool Toy(SkinnedMeshRenderer r) => toyOf.TryGetValue(r, out bool known) ? known : toyOf[r] = !faces.Contains(r) && IsToy(r, OwnMesh(r), plugObjects, humanBones, head);
+        bool OfPlug(SkinnedMeshRenderer r) => OwnMesh(r) || BonesOnPlug(r) && Toy(r);
+        var switchedOn = new HashSet<string>(fx.animationClips.Distinct().SelectMany(c => AnimationUtility.GetCurveBindings(c)
+            .Where(b => b.propertyName == "m_Enabled" && typeof(Renderer).IsAssignableFrom(b.type) && AnimationUtility.GetEditorCurve(c, b).keys.Any(k => k.value > 0.5f))).Select(b => b.path));
+        bool OffForGood(SkinnedMeshRenderer r) => !r.enabled && !switchedOn.Contains(PathOf(root, r.transform));
+        bool OnPlugChain(SkinnedMeshRenderer r) => movedPlugSkins.Contains(r) || r.bones.Any(bone => bone && !OnPuppet(bone) && plugBakes.Any(p => p.IsChildOf(bone)));
+        var plugSkins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+            .Where(r => !InEcho(r.transform) && r.sharedMesh && !OnPuppet(r.transform) && !placedSkins.Contains(r) && !Hidden(r) && !leftOff.Contains(r.transform)
+                && (OnPlugChain(r) || OfPlug(r) && Toy(r) && !OffForGood(r))).ToArray();
+        var plugBones = new HashSet<Transform>(plugSkins.SelectMany(r => r.bones).Where(b => b));
         var puppetPlugSkins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
-            .Where(r => !InEcho(r.transform) && r.sharedMesh && OnPuppet(r.transform) && !plugSkins.Contains(r)
-                && r.bones.Any(bone => bone && plugObjects.Any(p => bone == p || bone.IsChildOf(p)))).ToArray();
+            .Where(r => !InEcho(r.transform) && r.sharedMesh && OnPuppet(r.transform) && !plugSkins.Contains(r) && !Hidden(r) && OfPlug(r)).ToArray();
+        plugBones.UnionWith(puppetPlugSkins.SelectMany(r => r.bones).Where(b => b && !OnPuppet(b)));
+        var clonePhys = new HashSet<Transform>(!puppet0 ? new Transform[0] : puppet0.GetComponentsInChildren<VRCPhysBone>(true).Select(RootOf));
+        bool HasPhysBone(Transform wearer) => OnPuppet(wearer) && clonePhys.Contains(puppet0.Find(PuppetRelPath(PathOf(root, wearer), wearerArmature)));
         var plugPhys = root.GetComponentsInChildren<VRCPhysBone>(true)
-            .Where(pb => !InEcho(pb.transform) && plugBones.Contains(RootOf(pb))).ToArray();
+            .Where(pb => !InEcho(pb.transform) && plugBones.Contains(RootOf(pb)) && !HasPhysBone(RootOf(pb))).ToArray();
 
         var report = new StringBuilder();
         var pathMap = new Dictionary<string, List<string>>();
@@ -69,6 +91,14 @@ public static partial class OCEcho
             string c = PathOf(root, copy);
             if (!list.Contains(c)) list.Add(c);
         }
+        var moveMap = new Dictionary<string, List<string>>();
+        var bodyBones = new HashSet<Transform>(root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+            .Where(r => !InEcho(r.transform) && r.sharedMesh && !plugSkins.Contains(r) && !(puppetPlugSkins.Contains(r) && Toy(r)))
+            .Select(r => r.bones).Where(b => b.Any(x => x && humanBones.Contains(x))).SelectMany(b => b).Where(b => b));
+        foreach (var bone in bodyBones.ToArray()) for (var up = bone.parent; up && up != root; up = up.parent) if (!bodyBones.Add(up)) break;
+        var chains = root.GetComponentsInChildren<VRCPhysBone>(true).Where(pb => !InEcho(pb.transform)).Select(RootOf).ToArray();
+        bool MovedByBody(Transform t) => humanBones.Contains(t) || bodyBones.Contains(t) || chains.Any(c => t.IsChildOf(c));
+        var skinMap = new Dictionary<string, List<string>>();
         int constraintsAdded = 0, sendersKept = 0, receiversDropped = 0, lightsKept = 0, physAdded = 0, inBodyPlugs = 0, plugFolders = 0, mounted = 0;
         var drivenActive = new HashSet<string>(fx.animationClips.SelectMany(c => AnimationUtility.GetCurveBindings(c))
             .Where(b => b.propertyName == "m_IsActive").Select(b => b.path));
@@ -116,11 +146,19 @@ public static partial class OCEcho
             var socketGate = gates[id] = new List<(string, Type)>();
             var plugGate = plugGates[id] = new List<(string, Type)>();
 
+            var held = new HashSet<Transform>(puppet.GetComponentsInChildren<VRCConstraintBase>(true).Select(c => c.TargetTransform ? c.TargetTransform : c.transform));
             foreach (var bake in bakes)
             {
-                var gate = bake.name == "BakedSpsPlug" ? plugGate : socketGate;
+                var gate = IsPlugBake(bake) ? plugGate : socketGate;
                 var parentCopy = CopyPath(bake.parent, copies);
-                for (var w = bake.parent; w && w != root; w = w.parent) MapPath(w, copies[w]);
+                for (var w = bake.parent; w && w != root; w = w.parent)
+                {
+                    MapPath(w, copies[w]);
+                    if (!seeded.Contains(w) || MovedByBody(w) || held.Contains(copies[w])) continue;
+                    string from = PathOf(root, w), to = PathOf(root, copies[w]);
+                    if (!moveMap.TryGetValue(from, out var moves)) moveMap[from] = moves = new List<string>();
+                    if (!moves.Contains(to)) moves.Add(to);
+                }
                 var inst = UnityEngine.Object.Instantiate(bake.gameObject, parentCopy, false);
                 inst.name = bake.name;
                 var src = bake.GetComponentsInChildren<Transform>(true);
@@ -128,7 +166,7 @@ public static partial class OCEcho
                 if (src.Length != dst.Length) throw Failed("SPS copy hierarchy mismatch at " + PathOf(root, bake));
                 for (int i = 0; i < src.Length; i++) { copies[src[i]] = dst[i]; MapPath(src[i], dst[i]); }
                 if (id == Cfg.Ids[0])
-                    report.AppendLine($"OCECHO_SPS_PIECE {PathOf(root, bake.parent)} kind={(bake.name == "BakedSpsPlug" ? "plug" : "socket")}"
+                    report.AppendLine($"OCECHO_SPS_PIECE {PathOf(root, bake.parent)} kind={(IsPlugBake(bake) ? "plug" : "socket")}"
                         + $" contacts={bake.GetComponentsInChildren<VRCContactSender>(true).Length} per clone"
                         + (Cfg.Ghost && parentCopy.GetComponentsInParent<Transform>(true).Any(t => t.name.StartsWith(SpsMountPrefix, StringComparison.Ordinal)) ? " (stand-in mount)" : ""));
                 if (parentCopy.GetComponentsInParent<Transform>(true).Any(t => t.name.StartsWith(SpsMountPrefix, StringComparison.Ordinal))) mounted++;
@@ -142,7 +180,7 @@ public static partial class OCEcho
                 if (plugBake) for (var w = plugBake; w && w != root && !seeded.Contains(w); w = w.parent) plugChain.Add(w);
                 var inPlugChain = new HashSet<Transform>(plugChain);
                 var socketOn = new List<string>(); var socketOff = new List<string>();
-                foreach (var bake in bakes.Where(b => b.name != "BakedSpsPlug"))
+                foreach (var bake in bakes.Where(b => !IsPlugBake(b)))
                 {
                     socketOff.Add(PathOf(root, copies[bake]));
                     for (var w = bake; w && w != root && !seeded.Contains(w) && !inPlugChain.Contains(w); w = w.parent)
@@ -170,25 +208,46 @@ public static partial class OCEcho
                 plugGate.Add((PathOf(root, copySkin.transform), typeof(SkinnedMeshRenderer)));
                 floatOn[id + "/Plug"].Add((PathOf(root, copySkin.transform), typeof(SkinnedMeshRenderer), "material._TPS_AnimatedToggle"));
             }
+            var added = new HashSet<SkinnedMeshRenderer>();
             foreach (var skin in puppetPlugSkins)
             {
-                var copySkin = copies.TryGetValue(skin.transform, out var copyT) && copyT ? copyT.GetComponent<SkinnedMeshRenderer>() : null;
-                if (!copySkin) continue;
-                if (copySkin.bones.Length != skin.bones.Length)
+                if (!copies.TryGetValue(skin.transform, out var copyT) || !copyT) continue;
+                var copySkin = copyT.GetComponent<SkinnedMeshRenderer>();
+                bool toy = Toy(skin);
+                if (!copySkin || copySkin.bones.Length != skin.bones.Length)
                 {
-                    report.AppendLine($"plug mesh {skin.name}: the SPS bake changed its bones ({skin.bones.Length} vs {copySkin.bones.Length}), clone {id} keeps the plain copy");
-                    continue;
+                    if (!toy)
+                    {
+                        report.AppendLine($"mesh {skin.name}: the SPS bake changed its bones ({skin.bones.Length} vs {(copySkin ? copySkin.bones.Length : 0)}), clone {id} keeps the plain copy");
+                        continue;
+                    }
+                    if (!copySkin && OffForGood(skin)) continue;
+                    if (!copySkin) added.Add(skin);
+                    if (copySkin) UnityEngine.Object.DestroyImmediate(copySkin);
+                    CopySkin(skin, copies);
+                    foreach (var b in skin.bones.Where(b => b)) MapPath(b, copies[b]);
+                    copySkin = copyT.GetComponent<SkinnedMeshRenderer>();
                 }
-                spsSkins.Add(copySkin);
+                string skinPath = PathOf(root, skin.transform);
+                if (!skinMap.TryGetValue(skinPath, out var skinCopies)) skinMap[skinPath] = skinCopies = new List<string>();
+                skinCopies.Add(PathOf(root, copySkin.transform));
+                if (toy) spsSkins.Add(copySkin);
                 copySkin.sharedMesh = skin.sharedMesh;
                 copySkin.sharedMaterials = skin.sharedMaterials;
                 for (int i = 0; i < skin.sharedMesh.blendShapeCount; i++) copySkin.SetBlendShapeWeight(i, skin.GetBlendShapeWeight(i));
-                if (id == LiveId) continue;
+                if (id == LiveId || !toy) continue;
                 copySkin.enabled = false;
                 plugGate.Add((PathOf(root, copySkin.transform), typeof(SkinnedMeshRenderer)));
                 floatOn[id + "/Plug"].Add((PathOf(root, copySkin.transform), typeof(SkinnedMeshRenderer), "material._TPS_AnimatedToggle"));
                 inBodyPlugs++;
             }
+            bool Late(SkinnedMeshRenderer s) => added.Contains(s) || (plugSkins.Contains(s) ? !OnPlugChain(s) : !BonesOnPlug(s));
+            bool SamePlug(SkinnedMeshRenderer a, SkinnedMeshRenderer b) => plugObjects.Any(p => On(a, p) && On(b, p));
+            bool On(SkinnedMeshRenderer s, Transform p) => s.transform.IsChildOf(p) || plugMeshes.TryGetValue(p, out var its) && its.Contains(s.transform) || s.bones.Any(b => b && b.IsChildOf(p));
+            var toys = plugSkins.Concat(puppetPlugSkins.Where(Toy)).Where(s => copies.TryGetValue(s.transform, out var c) && c && c.GetComponent<SkinnedMeshRenderer>()).ToArray();
+            bool ShowsMore(SkinnedMeshRenderer skin, Transform w) => Late(skin) && WithClothes(w)
+                || toys.Any(s => s != skin && !s.transform.IsChildOf(w) && (Late(s) || Late(skin)) && SamePlug(s, skin));
+            bool WithClothes(Transform w) => w.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(s => s.sharedMesh && !InEcho(s.transform) && !plugSkins.Contains(s) && !(puppetPlugSkins.Contains(s) && Toy(s)));
             foreach (var skin in plugSkins.Concat(puppetPlugSkins))
                 for (var w = skin.transform; w && w != root; w = w.parent)
                 {
@@ -196,7 +255,8 @@ public static partial class OCEcho
                     string wp = PathOf(root, w), cp = PathOf(root, folderCopy);
                     if (!pathMap.TryGetValue(wp, out var mapped)) pathMap[wp] = mapped = new List<string>();
                     if (!mapped.Contains(cp)) mapped.Add(cp);
-                    if (id != LiveId && !activeOn[id + "/Plug"].Contains(cp)) { activeOn[id + "/Plug"].Add(cp); plugFolders++; }
+                    if (id != LiveId && (plugSkins.Contains(skin) || Toy(skin)) && !ShowsMore(skin, w) && !activeOn[id + "/Plug"].Contains(cp))
+                        { activeOn[id + "/Plug"].Add(cp); plugFolders++; }
                 }
             foreach (var pb in plugPhys)
             {
@@ -237,15 +297,24 @@ public static partial class OCEcho
             }
         }
 
+        DropPartialMoves(avatar, fx, moveMap, path => { var t = root.Find(path); return t && !InEcho(t) && !pathMap.ContainsKey(path) && OnPuppet(t); }, report);
+
+        var none = new List<string>();
+        List<string> Targets(EditorCurveBinding b)
+        {
+            var mapped = pathMap.TryGetValue(b.path, out var list) ? list : none;
+            var more = b.type == typeof(Transform) ? moveMap : typeof(Renderer).IsAssignableFrom(b.type) && b.propertyName.StartsWith("material._SPS_", StringComparison.Ordinal) ? skinMap : null;
+            return more != null && more.TryGetValue(b.path, out var extra) ? mapped.Concat(extra).Distinct().ToList() : mapped;
+        }
         var playerPaths = fx.animationClips.Distinct().SelectMany(c => AnimationUtility.GetCurveBindings(c))
-            .Where(b => b.propertyName == SpsPlayerHigh && pathMap.ContainsKey(b.path)).GroupBy(b => b.path).ToDictionary(g => g.Key, g => g.First().type);
+            .Where(b => b.propertyName == SpsPlayerHigh && Targets(b).Count > 0).GroupBy(b => b.path).ToDictionary(g => g.Key, g => g.First());
         var playerOffsets = new Dictionary<string, (Type type, float value)>();
         int nextOffset = 1;
         foreach (string id in PuppetIds)
         {
             string prefix = PathOf(root, FindAnchor(root, id)) + "/";
             foreach (var wearer in playerPaths)
-                foreach (string path in pathMap[wearer.Key].Where(c => c.StartsWith(prefix, StringComparison.Ordinal))) playerOffsets[path] = (wearer.Value, nextOffset);
+                foreach (string path in Targets(wearer.Value).Where(c => c.StartsWith(prefix, StringComparison.Ordinal))) playerOffsets[path] = (wearer.Value.type, nextOffset);
             nextOffset++;
         }
         var idClips = fx.animationClips.Distinct().Where(c => AnimationUtility.GetCurveBindings(c).Any(b => (b.propertyName == SpsIdLow || b.propertyName == SpsIdHigh)
@@ -265,7 +334,7 @@ public static partial class OCEcho
             result = motion;
             if (motion is AnimationClip clip)
             {
-                var floats = AnimationUtility.GetCurveBindings(clip).Where(b => pathMap.ContainsKey(b.path)).ToArray();
+                var floats = AnimationUtility.GetCurveBindings(clip).Where(b => Targets(b).Count > 0).ToArray();
                 var refs = AnimationUtility.GetObjectReferenceCurveBindings(clip).Where(b => pathMap.ContainsKey(b.path)).ToArray();
                 if (floats.Length + refs.Length > 0)
                 {
@@ -276,7 +345,7 @@ public static partial class OCEcho
                         var curve = AnimationUtility.GetEditorCurve(clip, b);
                         if (curve != null && curve.length > 0)
                             mirrorLog.AppendLine($"{ctxLayer}\t{ctxState}\t{clip.name}\t{b.path}\t{b.type.Name}\t{b.propertyName}\t{curve.keys[0].value}\t{curve.keys[curve.length - 1].value}\t{curve.keys.Min(k => k.value)}\t{curve.keys.Max(k => k.value)}");
-                        foreach (string p in pathMap[b.path])
+                        foreach (string p in Targets(b))
                         {
                             var x = b; x.path = p; nb.Add(x); nc.Add(curve);
                             if (b.propertyName == "m_Enabled") mirroredEnabled.Add((p, b.type));
@@ -482,6 +551,75 @@ public static partial class OCEcho
         var holder = bake.parent;
         if (holder.name == "Original Object" && holder.parent) holder = holder.parent;
         return System.Text.RegularExpressions.Regex.Replace(holder.name, @"^\[VF\d+\]\s*", "");
+    }
+
+    static bool RiggedFor(SkinnedMeshRenderer skin, Transform[] plugBakes)
+    {
+        var rig = ChildNamed(skin.transform, "SpsAutoRig");
+        return rig && plugBakes.Any(b => (b.position - rig.position).sqrMagnitude < 1e-8f && Quaternion.Angle(b.rotation, rig.rotation) < 0.1f);
+    }
+
+    static bool IsToy(SkinnedMeshRenderer skin, bool own, Transform[] plugObjects, HashSet<Transform> humanBones, Transform head)
+    {
+        if (plugObjects.Any(p => skin.transform.IsChildOf(p))) return true;
+        var bones = skin.bones;
+        var weights = skin.sharedMesh.boneWeights;
+        bool OnPlug(Transform b) => plugObjects.Any(p => b.IsChildOf(p)) || b.IsChildOf(skin.transform) && PathOf(skin.transform, b).StartsWith("Sps", StringComparison.Ordinal);
+        if (weights.Length == 0) return own || bones.All(b => b && OnPlug(b));
+        var perBone = new float[bones.Length];
+        float all = 0f, plug = 0f;
+        void Count(int bone, float weight) { all += weight; if (weight > 0f && bone < perBone.Length) perBone[bone] += weight; }
+        foreach (var w in weights) { Count(w.boneIndex0, w.weight0); Count(w.boneIndex1, w.weight1); Count(w.boneIndex2, w.weight2); Count(w.boneIndex3, w.weight3); }
+        var body = new Dictionary<Transform, float>();
+        for (int i = 0; i < bones.Length; i++)
+        {
+            if (!bones[i] || perBone[i] <= 0f) continue;
+            if (OnPlug(bones[i])) { plug += perBone[i]; continue; }
+            var human = bones[i];
+            while (human && !humanBones.Contains(human)) human = human.parent;
+            if (human) body[human] = (body.TryGetValue(human, out float sum) ? sum : 0f) + perBone[i];
+        }
+        if (plug * 2f >= all) return true;
+        return own && body.Values.Count(w => w >= all * 0.05f) < 3 && !(head && body.TryGetValue(head, out float onHead) && onHead >= all * 0.1f);
+    }
+
+    static readonly Dictionary<Transform, HashSet<Transform>> plugMeshes = new Dictionary<Transform, HashSet<Transform>>();
+
+    internal static void RememberPlugMeshes(GameObject avatar)
+    {
+        plugMeshes.Clear();
+        if (ConfigFor(avatar)?.Sps != true) return;
+        var find = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("VF.Inspector.VRCFuryHapticPlugEditor")).FirstOrDefault(t => t != null)?
+            .GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+            .FirstOrDefault(m => m.Name == "GetRenderers" && m.GetParameters().Length == 1);
+        if (find == null) return;
+        foreach (var plug in avatar.GetComponentsInChildren<MonoBehaviour>(true).Where(c => c && find.GetParameters()[0].ParameterType.IsInstanceOfType(c)))
+        {
+            try
+            {
+                var found = ((System.Collections.IEnumerable)find.Invoke(null, new object[] { plug })).OfType<Renderer>().Where(r => r).Select(r => r.transform).ToArray();
+                if (!plugMeshes.TryGetValue(plug.transform, out var list)) plugMeshes[plug.transform] = list = new HashSet<Transform>();
+                list.UnionWith(found);
+            }
+            catch (Exception) { }
+        }
+    }
+
+    static void DropPartialMoves(GameObject avatar, AnimatorController fx, Dictionary<string, List<string>> moveMap, Func<string, bool> staysOnClone, StringBuilder report)
+    {
+        if (moveMap.Count == 0) return;
+        bool Moves(AnimationClip clip, EditorCurveBinding b) => AnimationUtility.GetFloatValue(avatar, b, out float rest)
+            && AnimationUtility.GetEditorCurve(clip, b).keys.Any(k => Mathf.Abs(k.value - rest) > 1e-4f);
+        var moved = fx.animationClips.Distinct().Select(c => (c, b: AnimationUtility.GetCurveBindings(c).Where(b => b.type == typeof(Transform)).ToArray()))
+            .Where(x => x.b.Any(b => moveMap.ContainsKey(b.path)))
+            .Select(x => new HashSet<string>(x.b.Where(b => Moves(x.c, b)).Select(b => b.path))).ToArray();
+        for (bool again = true; again;)
+        {
+            again = false;
+            foreach (var paths in moved)
+                if (paths.Any(p => !moveMap.ContainsKey(p) && staysOnClone(p)))
+                    foreach (string p in paths) if (moveMap.Remove(p)) { again = true; report.AppendLine("not moved on the clones (they can't follow all of that menu): " + p); }
+        }
     }
 
     static Transform RootOf(VRCPhysBone pb) => pb.rootTransform ? pb.rootTransform : pb.transform;

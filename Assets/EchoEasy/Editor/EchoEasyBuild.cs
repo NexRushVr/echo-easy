@@ -21,6 +21,13 @@ public sealed class EchoEasySettingsReader : IVRCSDKPreprocessAvatarCallback
     }
 }
 
+public sealed class EchoEasyPlugReader : IVRCSDKPreprocessAvatarCallback
+{
+    public int callbackOrder => -10001;
+
+    public bool OnPreprocessAvatar(GameObject avatarGameObject) { OCEcho.RememberPlugMeshes(avatarGameObject); return true; }
+}
+
 public sealed class EchoEasyWriteDefaults : IVRCSDKPreprocessAvatarCallback
 {
     public int callbackOrder => 99400;
