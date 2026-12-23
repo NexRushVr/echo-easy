@@ -165,6 +165,7 @@ public static partial class OCEcho
                 MapPath(skin.transform, copies[skin.transform]);
                 foreach (var b in skin.bones.Where(b => b)) MapPath(b, copies[b]);
                 var copySkin = copies[skin.transform].GetComponent<SkinnedMeshRenderer>();
+                spsSkins.Add(copySkin);
                 copySkin.enabled = false;
                 plugGate.Add((PathOf(root, copySkin.transform), typeof(SkinnedMeshRenderer)));
                 floatOn[id + "/Plug"].Add((PathOf(root, copySkin.transform), typeof(SkinnedMeshRenderer), "material._TPS_AnimatedToggle"));
@@ -178,6 +179,7 @@ public static partial class OCEcho
                     report.AppendLine($"plug mesh {skin.name}: the SPS bake changed its bones ({skin.bones.Length} vs {copySkin.bones.Length}), clone {id} keeps the plain copy");
                     continue;
                 }
+                spsSkins.Add(copySkin);
                 copySkin.sharedMesh = skin.sharedMesh;
                 copySkin.sharedMaterials = skin.sharedMaterials;
                 for (int i = 0; i < skin.sharedMesh.blendShapeCount; i++) copySkin.SetBlendShapeWeight(i, skin.GetBlendShapeWeight(i));

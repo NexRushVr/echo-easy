@@ -53,6 +53,8 @@ public static partial class OCEcho
         public bool Ghost => FromTool && ForeignBody;
         public bool EveryOutfit;
         public bool StopOnLeftOff;
+        public float Size = 1f;
+        public bool Sized => !Mathf.Approximately(Size, 1f);
     }
 
     internal const string ForeignArmatureName = "EchoArmature";
@@ -101,7 +103,7 @@ public static partial class OCEcho
             Toes = s.toes, SmoothToggle = s.smoothCurve && s.kind == EchoEasySettings.CloneKind.Loop, SeamOverride = s.loopBlendSeconds,
             BodyObject = string.IsNullOrEmpty(s.cloneBody) ? null : settings.cloneBody, BodyName = s.cloneBody, SpsFromBody = s.spsFromStandIn,
             StartPoseSeam = settings.dataVersion >= EchoEasySettings.DataVersion,
-            EveryOutfit = s.everyOutfit, StopOnLeftOff = settings.stopIfClonesCantWear
+            EveryOutfit = s.everyOutfit, StopOnLeftOff = settings.stopIfClonesCantWear, Size = EchoEasySettings.ClampSize(s.cloneSize)
         };
     }
 
@@ -122,7 +124,7 @@ public static partial class OCEcho
     internal static void RememberBuildConfig(GameObject avatar)
     {
         BuildConfigs.Clear();
-        unsavedCopies.Clear(); editedInPlace.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear();
+        unsavedCopies.Clear(); editedInPlace.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear(); spsSkins.Clear();
         var settings = avatar ? avatar.GetComponent<EchoEasySettings>() : null;
         if (settings && settings.builtVersion > 0) BuildConfigs[avatar.GetInstanceID()] = FromSettings(settings, avatar);
     }
@@ -305,7 +307,7 @@ public static partial class OCEcho
         BodyChannels = channels.Count(c => !IsFinger(c.Bone)), Hands = HandsMode, FingerJoints = FingerJointCount(animator),
         FingerProximals = FingerJoints().Count(b => IsFingerBase(b) && animator.GetBoneTransform(b)),
         Smooth = Cfg.SmoothToggle, Swap = Cfg.Swap,
-        ForeignBody = Cfg.Ghost, DrivenBones = Cfg.Ghost ? DrivenHumanBones(animator, channels).Count(StandInHas) : -1,
+        ForeignBody = Cfg.Ghost, Sized = Cfg.Sized, DrivenBones = Cfg.Ghost ? DrivenHumanBones(animator, channels).Count(StandInHas) : -1,
         LiveBones = Cfg.Swap ? LiveBones(animator, channels).Length : 0, Existing = existing, SeamSeconds = SeamSeconds
     };
 
@@ -474,13 +476,14 @@ public static partial class OCEcho
         if (armature.parent != source.transform) throw Failed("humanoid armature is outside the avatar");
         bool offToo = Cfg.EveryOutfit && source == root;
         var plugObjects = offToo ? SpsPieces(root).Where(p => p.plug).Select(p => root.transform.Find(p.path)).Where(t => t).ToArray() : new Transform[0];
+        var switchedRenderers = offToo ? SwitchedRenderers(root) : new HashSet<SkinnedMeshRenderer>();
         var skins = source.GetComponentsInChildren<SkinnedMeshRenderer>(offToo)
-            .Where(r => r.enabled && (r.gameObject.activeInHierarchy || (offToo && !InEchoObject(root.transform, r.transform)
+            .Where(r => ((r.enabled && r.gameObject.activeInHierarchy) || ((r.enabled || switchedRenderers.Contains(r)) && offToo && !InEchoObject(root.transform, r.transform)
                     && !IsPlugMesh(r, armature, plugObjects)
                     && r.bones.All(b => !b || b.IsChildOf(source.transform)) && (!r.rootBone || r.rootBone.IsChildOf(source.transform))))
                 && !Cfg.HideNames.Any(n => r.name.Contains(n))
                 && !Cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform))
-                && !(source == root && KeptOutOfUpload(r.transform, root.transform))
+                && !(source == root && (KeptOutOfUpload(r.transform, root.transform) || InPortalRig(r.transform, root.transform)))
                 && (r.sharedMesh || !Cfg.FromTool)).ToArray();
         if (skins.Length == 0 || skins.Any(r => !r.sharedMesh))
             throw Failed("expected enabled default skinned renderers with meshes");
@@ -531,6 +534,7 @@ public static partial class OCEcho
         AddSource(clone.Anchor, root.transform, 1f);
         clone.PuppetAnchor.localPosition = Vector3.zero;
         clone.PuppetAnchor.localRotation = Quaternion.identity;
+        clone.PuppetAnchor.localScale = Vector3.one * Cfg.Size;
         clone.Puppet = Child(clone.PuppetAnchor, "Puppet");
         var hipsParent = Cfg.Ghost ? Child(clone.PuppetAnchor, "HipsScale") : clone.PuppetAnchor;
         if (Cfg.Ghost) hipsParent.localScale = Vector3.one * ghost.Scale;
@@ -541,6 +545,7 @@ public static partial class OCEcho
         foreach (var bone in armature.GetComponentsInChildren<Transform>(true)) CopyPath(bone, copies);
         foreach (var channel in channels) CopyPath(channel.Body, copies);
         foreach (var skin in skins) CopySkin(skin, copies);
+        foreach (var skin in skins) if (!skin.enabled) copies[skin.transform].gameObject.SetActive(false);
         foreach (var component in physics)
             if (component.rootTransform)
                 foreach (var bone in component.rootTransform.GetComponentsInChildren<Transform>(true)) CopyPath(bone, copies);
@@ -567,10 +572,11 @@ public static partial class OCEcho
         Transform Driven(Channel channel) => Cfg.Ghost ? ghostCopies[channel.Live] : copies[channel.Body];
         if (Cfg.Kind == EchoKind.Still)
         {
+            bool scaled = Cfg.Ghost || Cfg.Sized;
             for (int b = 0; b < channels.Length; b++)
             {
                 var channel = channels[b];
-                if (Cfg.Ghost && channel.IsHips)
+                if (scaled && channel.IsHips)
                 {
                     var slot = Child(anchor, prefix + "StillHips");
                     clone.Capture[0, b] = NewBoneConstraint(slot, true, false, false);
@@ -582,9 +588,9 @@ public static partial class OCEcho
                 clone.Capture[0, b] = NewBoneConstraint(Driven(channel), channel.IsHips, !channel.IsHips, false);
                 AddSource(clone.Capture[0, b], channel.Live, 1f);
             }
-            if (!Cfg.Ghost) UnityEngine.Object.DestroyImmediate(hipsProxy.gameObject);
+            if (!scaled) UnityEngine.Object.DestroyImmediate(hipsProxy.gameObject);
             int stillFollowers = Cfg.Ghost ? BuildFollowers(wearerAnimator, sourceAnimator, channels, ghostCopies, copies, report, id) : 0;
-            report.AppendLine($"OCECHO_CLONE {id} still bones={channels.Length} constraints={channels.Length + 1 + hands.held + 2 * hands.follows + stillFollowers + (Cfg.Ghost ? 2 : 0)}"
+            report.AppendLine($"OCECHO_CLONE {id} still bones={channels.Length} constraints={channels.Length + 1 + hands.held + 2 * hands.follows + stillFollowers + (scaled ? 2 : 0)}"
                 + $" skins={skins.Length} physBones={physics.Length} curledJoints={hands.curled}/30");
             return clone;
         }

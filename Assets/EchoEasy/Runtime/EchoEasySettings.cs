@@ -36,6 +36,11 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
     [Tooltip("Off: a piece of clothing the clones cannot wear is left off them and off your body while you swap, with a warning in the test build and the Console. On: the upload stops instead.")]
     public bool stopIfClonesCantWear;
 
+    [Tooltip("How big the clones are next to you. 1 = your size, 0.5 = half, 2 = double.")]
+    [Range(MinSize, MaxSize)] public float cloneSize = 1f;
+    public const float MinSize = 0.1f, MaxSize = 5f;
+    public static float ClampSize(float size) => size > 0f ? Mathf.Clamp(size, MinSize, MaxSize) : 1f;
+
     public const int DataVersion = 2;
     [HideInInspector] public int dataVersion;
 
@@ -110,6 +115,7 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
         public string cloneBody = "";
         public bool spsFromStandIn;
         public List<string> spsSkip = new List<string>();
+        public float cloneSize = 1f;
         public bool everyOutfit;
     }
 
@@ -119,7 +125,7 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
         {
             clones = clones, posesPerSecond = posesPerSecond, poses = poses,
             swap = new List<bool>(swap.GetRange(0, Math.Min(swap.Count, Math.Max(0, clones)))),
-            clonesStartWithSps = clonesStartWithSps, menuFolder = menuFolder ?? "", everyOutfit = everyOutfit
+            clonesStartWithSps = clonesStartWithSps, menuFolder = menuFolder ?? "", everyOutfit = everyOutfit, cloneSize = ClampSize(cloneSize)
         };
         if (Legacy) return c;
         c.kind = kind;

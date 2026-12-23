@@ -14,6 +14,7 @@ internal sealed class EchoPlan
     public int FingerProximals = -1;
     public int DrivenBones = -1;
     public bool Smooth, Swap, ForeignBody;
+    public bool Sized;
     public int LiveBones;
     public int Existing;
     public float SeamSeconds;
@@ -104,9 +105,9 @@ internal static class EchoBudget
         int driven = !p.ForeignBody ? 0 : p.DrivenBones >= 0 ? p.DrivenBones : ch + snapshot + follows;
         if (driven > 0)
             r.Lines.Add(new EchoBudgetLine { Part = "Other body", Formula = $"{driven} body bones follow the recording{each}", Count = driven * n });
-        int stillHips = p.Kind == EchoKind.Still && p.ForeignBody ? 2 : 0;
+        int stillHips = p.Kind == EchoKind.Still && (p.ForeignBody || p.Sized) ? 2 : 0;
         if (stillHips > 0)
-            r.Lines.Add(new EchoBudgetLine { Part = "Other body size", Formula = $"scaled hips placement{each}", Count = stillHips * n });
+            r.Lines.Add(new EchoBudgetLine { Part = p.ForeignBody ? "Other body size" : "Clone size", Formula = $"scaled hips placement{each}", Count = stillHips * n });
         perClone += snapshot + 2 * follows + driven + stillHips;
         r.PerClone = perClone;
 

@@ -16,6 +16,7 @@ No paid add-ons, no server, no account. If you can upload an avatar, you can do 
   button takes one of the menu's slots, and clones that carry SPS are limited to 4).
 - **Still clones:** each clone freezes like a photo, with the pose and face you had when you placed it (after the same countdown),
   for pictures and group shots with yourself. Few constraints each, so you get many.
+- **Clone size** (0.2.5 beta 5): make the clones smaller or bigger than you, from a tenth of your size to five times. They stand on the floor at any size.
 - **Swap places:** your body shows up at a clone's spot and the clone takes yours, then you swap back.
 - **You pick the trade-off:** more poses per second gives smoother motion, a longer loop records more, more clones put more
   of you in the room. Four presets set it for you: *Longest loop*, *Most clones*, *Smoothest* and *Still poses*.
@@ -52,7 +53,7 @@ tools below, get **0.2.5** (turn on *Show pre-release packages* in ALCOM / VCC).
 | --- | --- | --- |
 | Objects switched on and off: VRCFury, Modular Avatar *Object Toggle*, lilycalInventory, Avatar Menu Creator for MA, or your own animator layers | Works. Outfits left on in Unity can all show on clones | Works |
 | Color, material or shape toggles: VRCFury, Modular Avatar *Material Setter* / *Shape Changer* / *Blendshape Sync*, lilycalInventory, or your own animator layers and blend trees | Clones keep the colors and shapes from Unity | Works with *Clones wear every outfit* on (it is by default). A Still clone keeps the face mesh's shapes from when you placed it |
-| Toggles that switch only the *renderer*, not the object | Clones don't follow them | Clones don't follow them |
+| Toggles that switch only the *renderer*, not the object | Clones don't follow them | Works from beta 5, when that object holds only the mesh and has no on/off toggle of its own. If it starts off, the toggle must be in your avatar's own FX controller |
 | Clothes on their own armature: VRCFury *Armature Link*, Modular Avatar *Merge Armature* | Works | Works |
 | Props linked to a bone: VRCFury *Armature Link*, Modular Avatar *Bone Proxy* | The prop can float next to the clone | Works |
 
@@ -62,7 +63,7 @@ tools below, get **0.2.5** (turn on *Show pre-release packages* in ALCOM / VCC).
 | --- | --- | --- |
 | Modular Avatar *Shape Changer* (Delete), *Mesh Cutter* or *Scale Adjuster* on your body | Clones keep the body from Unity | Works, also by toggle with *Clones wear every outfit* on. Not when that mesh also has an SPS plug |
 | AAO *Remove Mesh By BlendShape*, *Freeze BlendShape* | Clones keep the whole mesh, and don't follow shape toggles | Works |
-| AAO *Merge Skinned Mesh* | Not yet: merged clothes that have their own armature are missing on clones, and shape toggles on a merged mesh don't reach them | Not yet, same as 0.2.4. The test build names the missing clothes |
+| AAO *Merge Skinned Mesh* | Not yet: merged clothes that have their own armature are missing on clones, and shape toggles on a merged mesh don't reach them | Works from beta 5. Not when your face mesh is merged, or something you hide on clones |
 | Mesh simplifiers: Meshia, lilNDMFMeshSimplifier | Clones keep the full mesh | Works |
 | TexTransTool *AtlasTexture*, Avatar Compressor | Works, but clones don't follow color and shape toggles | Works |
 | Modular Avatar *Floor Adjuster*, Floor Adjuster *by skeleton* or *by scale* | Works | Works |
@@ -75,7 +76,7 @@ tools below, get **0.2.5** (turn on *Show pre-release packages* in ALCOM / VCC).
 | GoGo Loco (VRCFury or Modular Avatar version) | Works | Works |
 | Face tracking (VRCFT templates) | Works. Ears it moves stay still on clones | Works. Ears it moves stay still on clones |
 | Avatar Limb Scaling | Works. Clones keep the arm and leg length from Unity | Works. Clones keep the arm and leg length from Unity |
-| Echo Portals | Add the clones **first**, then Echo Portals. Not with Echo Portals 0.2.7 (see below) | Add the clones **first**, then Echo Portals. Not with Echo Portals 0.2.7 (see below) |
+| Echo Portals | Add the clones **first**, then Echo Portals. Not with Echo Portals 0.2.7 (see below) | Works from beta 5, in any order. Older betas: same as 0.2.4 |
 | Poiyomi, lilToon | Works | Works |
 | Marshmallow PB | Not tested | Builds, and the body matches you in Unity |
 | SPS with VRCFury 1.1437 (SPS 2) | Clones can carry SPS | Clones can carry SPS (off at start on new setups) |
@@ -84,13 +85,13 @@ tools below, get **0.2.5** (turn on *Show pre-release packages* in ALCOM / VCC).
 Several at once work too on 0.2.5: we tested GoGo Loco together with Modular Avatar or lilycalInventory toggles, a mesh tool and a
 texture tool on one avatar.
 
-**Echo Portals and clones on one avatar:** if Echo Portals was there first, every clone gets a second body when you open a portal.
+**Echo Portals and clones on one avatar, before 0.2.5 beta 5:** if Echo Portals was there first, every clone gets a second body when you open a portal.
 Remove Echo Portals, add the clones, then install Echo Portals again. Do the same when you press *Update clones*.
 
-**Upload stops with "a non-Echo layer comes after the swap body layer"?** Echo Portals 0.2.7 does this when a looping clone can swap places.
-Update Echo Portals to 0.2.8. If your avatar also has SPS, the upload still stops: turn off *can swap* for every clone and update the clones as above.
+**Before 0.2.5 beta 5: upload stops with "a non-Echo layer comes after the swap body layer"?** Echo Portals 0.2.7 does this when a looping clone can swap places.
+Update to 0.2.5 beta 5, or update Echo Portals to 0.2.8. If your avatar also has SPS, only beta 5 fixes it. On older versions, turn off *can swap* for every clone and update the clones as above.
 
-Still open: if you swap with a clone while a portal is open, the portal's copy of that clone stays visible.
+Still open: if the clones were there before Echo Portals and you swap with one while a portal is open, the portal's copy of that clone stays visible.
 
 <details>
 <summary>Versions we tested with</summary>
@@ -167,8 +168,8 @@ tell everyone's game when to record and when to play, and each player's game rec
   without SPS, a plug keeps the material it has in Unity. In 0.2.4 the clones could
   show every outfit you left visible in Unity: update Echo Easy and upload again. Turn off
   *Clones wear every outfit* to keep only what is on when you add the clones (fewer meshes on each clone); press *Update clones* after
-  changing it. Clothes you switch by turning the renderer on and off (not the object) stay the way they were when you added
-  the clones. Clones added with 0.2.3 or older keep the outfits they were added with until you press *Update clones*.
+  changing it. Toggles that turn only the renderer on and off are followed too, when that object holds nothing but the mesh and has
+  no on/off toggle of its own (if it starts off, the toggle must be in your avatar's own FX controller). Clones added with 0.2.3 or older keep the outfits they were added with until you press *Update clones*.
   The clothes' own PhysBones (a skirt, a jacket) are not on the clones. A piece of clothing the clones can't follow (its bones
   can't be matched to the clone) is left off the clones, and off your body while you swap with one: the test build and the Console
   say which. Turn on *Stop the upload if a clone can't wear something* to stop the upload instead.

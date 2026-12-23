@@ -34,6 +34,8 @@ internal static class EchoEasyText
 
     public static readonly GUIContent Body = C("Clone body", "Empty = the clones look like you. Or drag another avatar (in the scene or a model file): your recording plays on that body. Its size stays relative to yours (a stand-in twice your height stays twice your height).");
 
+    public static readonly GUIContent CloneSize = C("Clone size", "How big the clones are next to you: 1 = your size, 0.5 = half, 2 = double. They stand on the floor at any size. The body you wear while you swap places keeps your size. Press Update after changing it.");
+
     public const string SelfBody = "the clone body is this avatar or inside it. For clones that look like you, leave Clone body empty; for a different avatar, pick one that is not inside yours";
 
     public const string SpsClones = "clones that carry SPS are limited to 4: use 4 clones or fewer, or turn off Clones carry SPS";

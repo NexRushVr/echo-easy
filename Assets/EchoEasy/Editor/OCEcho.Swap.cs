@@ -51,6 +51,7 @@ public static partial class OCEcho
         var copies = new Dictionary<Transform, Transform> { { root.transform, live.Puppet } };
         foreach (var bone in armature.GetComponentsInChildren<Transform>(true)) CopyPath(bone, copies);
         foreach (var skin in skins) CopySkin(skin, copies);
+        foreach (var skin in skins) if (!skin.enabled) copies[skin.transform].gameObject.SetActive(false);
         foreach (var component in physics)
             if (component.rootTransform)
                 foreach (var bone in component.rootTransform.GetComponentsInChildren<Transform>(true)) CopyPath(bone, copies);

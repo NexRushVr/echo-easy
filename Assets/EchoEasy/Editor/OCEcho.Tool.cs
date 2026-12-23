@@ -104,7 +104,7 @@ public static partial class OCEcho
                     + "): rename one of them in the hierarchy, or tick both the same");
             var shown = (cfg.Ghost ? cfg.BodyObject : root).transform;
             e.NotCopied = shown.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && r.GetComponent<MeshFilter>() && r.GetComponent<MeshFilter>().sharedMesh
-                && !InEchoObject(root.transform, r.transform) && !cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform))).Select(r => r.name).Distinct().ToArray();
+                && !InEchoObject(root.transform, r.transform) && !InPortalRig(r.transform, root.transform) && !cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform))).Select(r => r.name).Distinct().ToArray();
             var animator = root.GetComponent<Animator>();
             var channels = GetChannels(animator);
             e.Channels = channels.Length;

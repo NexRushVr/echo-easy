@@ -261,6 +261,7 @@ public sealed class EchoEasyWindow : EditorWindow
             EditorGUILayout.HelpBox("While you are swapped, your SPS follows the clones' SPS choice: pieces the clones do not carry are off for you too until you swap back.", MessageType.Info);
 
         EditorGUILayout.Space();
+        s.cloneSize = EditorGUILayout.Slider(T.CloneSize, EchoEasySettings.ClampSize(s.cloneSize), EchoEasySettings.MinSize, EchoEasySettings.MaxSize);
         s.everyOutfit = EditorGUILayout.Toggle(T.EveryOutfit, s.everyOutfit);
         s.stopIfClonesCantWear = EditorGUILayout.Toggle(T.StopIfCantWear, s.stopIfClonesCantWear);
         var so = new SerializedObject(s);

@@ -283,9 +283,26 @@ public static partial class OCEcho
             foreach (string st in new[] { "In" + id + "A", "In" + id + "B", "Swapped" + id, "Out" + id + "A", "Out" + id + "B", "Stop" + id + "A" })
                 if (!names.Contains(st)) throw Failed("swap layer lacks state " + st);
         if (bodyLayer.stateMachine.states.Length != 2 + swapIds.Length) throw Failed("swap body layer state count (Shown, Restore, one Hidden per swap clone)");
-        if (fx.layers.Last().name != bodyLayer.name && !fx.layers.SkipWhile(l => l.name != bodyLayer.name).Skip(1).All(l => l.name.Contains("OCEcho")))
-            throw Failed("a non-Echo layer comes after the swap body layer (it would override the hide)");
+        var hidden = new System.Collections.Generic.Dictionary<EditorCurveBinding, float>();
+        foreach (var state in bodyLayer.stateMachine.states.Select(s => s.state).Where(s => s.name.StartsWith("Hidden", StringComparison.Ordinal)))
+            foreach (var clip in ClipsOf(state.motion))
+                foreach (var b in AnimationUtility.GetCurveBindings(clip)) hidden[b] = AnimationUtility.GetEditorCurve(clip, b).keys[0].value;
+        if (hidden.Count == 0) throw Failed("the swap body layer hides nothing");
+        foreach (var later in fx.layers.SkipWhile(l => l.name != bodyLayer.name).Skip(1).Where(l => !l.name.Contains("OCEcho")))
+            foreach (var b in ClipsOf(later.stateMachine).SelectMany(AnimationUtility.GetCurveBindings).Distinct().Where(hidden.ContainsKey).ToArray())
+                foreach (var state in AllStates(later.stateMachine))
+                {
+                    var clips = ClipsOf(state.motion).ToArray();
+                    var curves = clips.Select(c => AnimationUtility.GetEditorCurve(c, b)).ToArray();
+                    bool rests = state.writeDefaultValues && (clips.Length == 0 || curves.Any(c => c == null))
+                        && !(AnimationUtility.GetFloatValue(root.gameObject, b, out float rest) && rest == hidden[b]);
+                    if (rests || curves.Any(c => c != null && !HoldsValue(c, hidden[b])))
+                        throw Failed($"the layer '{later.name}' comes after the swap body layer and animates {b.path} ({b.propertyName}): it would override the hide while you are swapped");
+                }
     }
+
+    static System.Collections.Generic.IEnumerable<AnimatorState> AllStates(AnimatorStateMachine machine) =>
+        machine.states.Select(s => s.state).Concat(machine.stateMachines.SelectMany(s => AllStates(s.stateMachine)));
 
     static VRCExpressionsMenu FindClonesPage(VRCExpressionsMenu top)
     {
@@ -332,13 +349,17 @@ public static partial class OCEcho
         if (anchor.Find(prefix + "Slots") || anchor.Find(prefix + "Relays")) throw Failed("compiled still clone has slot/relay objects " + id);
         var capture = puppet.GetComponentsInChildren<VRCConstraintBase>(true).Where(c => !c.IsActive && !IsSpsCopyPath(PathOf(root, c.transform))).ToArray();
         if (capture.Length == 0) throw Failed("compiled still clone has no captures at rest " + id);
-        string capturePath = PathOf(root, puppet) + "/";
+        var hips = anchor.Find(prefix + "StillHips");
+        if (hips && !hips.GetComponent<VRCConstraintBase>()) throw Failed("compiled still clone lost its hips capture " + id);
+        if (hips) capture = capture.Concat(hips.GetComponents<VRCConstraintBase>().Where(c => !c.IsActive)).ToArray();
+        else if (Cfg.Ghost || Cfg.Sized) throw Failed("compiled still clone has no hips capture " + id);
+        string capturePath = PathOf(root, puppet) + "/", hipsPath = hips ? PathOf(root, hips) : null;
         int complete = 0;
         foreach (var state in states)
         {
             if (!(state.motion is AnimationClip clip)) continue;
             var bindings = AnimationUtility.GetCurveBindings(clip);
-            var captureBindings = bindings.Where(b => b.path.StartsWith(capturePath, StringComparison.Ordinal) && !IsSpsCopyPath(b.path)
+            var captureBindings = bindings.Where(b => (b.path == hipsPath || b.path.StartsWith(capturePath, StringComparison.Ordinal)) && !IsSpsCopyPath(b.path)
                 && b.propertyName == nameof(VRCConstraintBase.IsActive)).ToArray();
             if (bindings.Any(b => b.path.Contains(prefix + "Relays/")))
                 throw Failed("compiled still clone writes relay weights in " + clip.name);
