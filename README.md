@@ -88,7 +88,9 @@ texture tool on one avatar.
 Remove Echo Portals, add the clones, then install Echo Portals again. Do the same when you press *Update clones*.
 
 **Upload stops with "a non-Echo layer comes after the swap body layer"?** Echo Portals 0.2.7 does this when a looping clone can swap places.
-Use Echo Portals 0.2.6 for now. If your avatar also has SPS, 0.2.6 stops too: turn off *can swap* for every clone and update the clones as above.
+Update Echo Portals to 0.2.8. If your avatar also has SPS, the upload still stops: turn off *can swap* for every clone and update the clones as above.
+
+Still open: if you swap with a clone while a portal is open, the portal's copy of that clone stays visible.
 
 <details>
 <summary>Versions we tested with</summary>
@@ -96,7 +98,7 @@ Use Echo Portals 0.2.6 for now. If your avatar also has SPS, 0.2.6 stops too: tu
 VRCFury 1.1437, 1.1544 and 1.1563 (1.1426 with older Echo Easy versions) · Modular Avatar 1.18.7, 1.19.5 and 1.20.1 · AAO 1.9.26 · Poiyomi Pro 11.0.42 ·
 lilToon 2.3.4 and 2.4.1 · lilycalInventory 1.5.2 · Avatar Menu Creator for MA 1.39.0 · Meshia 3.3.1 · lilNDMFMeshSimplifier 0.3.0 · TexTransTool 1.0.2 ·
 Avatar Compressor 0.9.0 · Floor Adjuster 1.1.2 · GoGo Loco 1.8.6 · Avatar Limb Scaling 1.2.0 · VRCFT templates 7.0.5 ·
-Echo Portals 0.2.6 and 0.2.7
+Echo Portals 0.2.6, 0.2.7 and 0.2.8
 
 </details>
 
