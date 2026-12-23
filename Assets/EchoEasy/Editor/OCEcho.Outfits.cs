@@ -377,6 +377,23 @@ public static partial class OCEcho
     static readonly HashSet<SkinnedMeshRenderer> placedSkins = new HashSet<SkinnedMeshRenderer>();
 
     static readonly HashSet<SkinnedMeshRenderer> spsSkins = new HashSet<SkinnedMeshRenderer>();
+    static readonly List<(GameObject copy, string key, string[] group, bool live)> versionRests = new List<(GameObject, string, string[], bool)>();
+    static readonly HashSet<SkinnedMeshRenderer> liveVersions = new HashSet<SkinnedMeshRenderer>();
+    static void RestVersions(Transform root)
+    {
+        bool RestsOn(string key)
+        {
+            var t = root.Find(key.Substring(0, key.Length - 2));
+            var r = t && key.EndsWith("|r", StringComparison.Ordinal) ? t.GetComponent<Renderer>() : null;
+            return t && t.gameObject.activeSelf && (!r || r.enabled);
+        }
+        foreach (var (copy, key, group, live) in versionRests.Where(v => v.copy))
+        {
+            bool any = group.Any(RestsOn);
+            if (key.EndsWith("|o", StringComparison.Ordinal) && (live || any)) continue;
+            copy.SetActive(RestsOn(key) || !live && !any && key == group[0]);
+        }
+    }
 
     static HashSet<SkinnedMeshRenderer> MovedPlugSkins(IEnumerable<SkinnedMeshRenderer> wearers, Transform[] plugs)
     {
@@ -419,7 +436,7 @@ public static partial class OCEcho
         var newPaths = new Dictionary<string, string>();
         var plugs = Cfg.Sps ? root.GetComponentsInChildren<Transform>(true).Where(t => IsPlugBake(t) && !InEchoObject(root, t)
             && !Cfg.SpsSkip.Select(SpsPieceName).Contains(BakedPieceName(t))).ToArray() : new Transform[0];
-        addedBones.Clear(); ignoredByPhysBones.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear(); spsSkins.Clear();
+        addedBones.Clear(); ignoredByPhysBones.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear(); spsSkins.Clear(); versionRests.Clear(); liveVersions.Clear();
         foreach (var chain in root.GetComponentsInChildren<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>(true))
             if (chain.ignoreTransforms != null) foreach (var t in chain.ignoreTransforms) if (t) ignoredByPhysBones.Add(t);
         int merged = TakeMerged(root, newPaths, ref created, ref removed);
@@ -617,6 +634,42 @@ public static partial class OCEcho
         }
         Walk(puppet, root);
         return changed;
+    }
+
+    const float WalkRoom = 50f;
+    internal static string KeepInSight(GameObject avatar)
+    {
+        var root = avatar.transform;
+        var animator = avatar.GetComponent<Animator>();
+        var wearerHips = animator ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
+        string armature = ArmatureNameOf(root);
+        int widened = 0;
+        foreach (string id in PuppetIds.Where(id => id == LiveId || Cfg.Kind == EchoKind.Loop))
+        {
+            var anchor = FindAnchor(root, id);
+            var puppet = anchor ? anchor.Find(Prefix(id) + "PuppetAnchor/Puppet") : null;
+            if (!puppet) continue;
+            var hips = puppet.GetComponentsInChildren<VRC.Dynamics.VRCConstraintBase>(true)
+                .Where(c => c.Sources.Count == 1 && c.Sources[0].SourceTransform && c.Sources[0].SourceTransform.name == BodyFramePrefix + HumanBodyBones.Hips)
+                .Select(c => c.TargetTransform ? c.TargetTransform : c.transform).ToList();
+            var ghostHips = wearerHips ? puppet.Find(PuppetRelPath(PathOf(root, wearerHips), armature)) : null;
+            if (ghostHips) hips.Add(ghostHips);
+            foreach (var skin in puppet.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (!skin.sharedMesh) continue;
+                var from = skin.rootBone ? skin.rootBone : skin.transform;
+                if (hips.Any(h => from.IsChildOf(h)) || !skin.bones.Any(b => b && hips.Any(h => b.IsChildOf(h))) || from.name == "FrameA" || skin.sharedMaterials.Any(m => m && (m.HasProperty("_PortalHide") || IsTpsMaterial(m)))) continue;
+                var scale = from.lossyScale;
+                float room = 2f * WalkRoom * Mathf.Abs(puppet.lossyScale.x);
+                var more = new Vector3(room / Mathf.Abs(scale.x), room / Mathf.Abs(scale.y), room / Mathf.Abs(scale.z));
+                if (!(more.x + more.y + more.z < 1e9f)) continue;
+                var box = skin.localBounds;
+                box.Expand(more);
+                skin.localBounds = box;
+                widened++;
+            }
+        }
+        return $"[OCEchoSight] {Cfg.Label}: {widened} clone meshes got a box that covers {WalkRoom:0} m of walking (their root bone stays where the clone was placed)";
     }
 
     static int RemoveUnusedBones(Transform puppet, HashSet<Transform> candidates)
@@ -823,6 +876,7 @@ public static partial class OCEcho
             .SelectMany(c => AnimationUtility.GetCurveBindings(c).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive"
                 && AnimationUtility.GetEditorCurve(c, b).keys.Any(k => k.value < 0.5f))).Select(b => b.path));
         int rested = puppets.Sum(p => TakeRestingStates(p, root, echoDriven, InRig));
+        RestVersions(root);
         foreach (var pair in looks)
             foreach (var p in pair.Value)
             {
@@ -1009,6 +1063,7 @@ public static partial class OCEcho
             return !pair.Face && pair.Shapes.Contains(property);
         if (property == "m_UpdateWhenOffscreen") return true;
         if (!property.StartsWith(ValueCurve, StringComparison.Ordinal)) return false;
+        if (property.StartsWith(ValueCurve + "_Portal", StringComparison.Ordinal)) return false;
         bool haptic = property.StartsWith(ValueCurve + "_SPS_", StringComparison.Ordinal) || property.StartsWith(ValueCurve + "_TPS_", StringComparison.Ordinal);
         if (pair.OwnSlots.Count > 0 && pair.OwnSlots.Count >= pair.Copy.sharedMaterials.Length) return false;
         return !haptic || (pair.Copy.sharedMaterials.Any(IsSpsMaterial) && property.StartsWith(ValueCurve + "_SPS_Blendshape", StringComparison.Ordinal));
@@ -1034,6 +1089,25 @@ public static partial class OCEcho
         }
         with.ExceptWith(without);
         return with;
+    }
+}
+
+public sealed class OCEchoSightBuild : IVRCSDKPreprocessAvatarCallback
+{
+    public int callbackOrder => 99680;
+
+    public bool OnPreprocessAvatar(GameObject avatarGameObject)
+    {
+        if (OCEcho.ConfigFor(avatarGameObject) == null) return true;
+        try
+        {
+            Debug.Log(OCEcho.KeepInSight(avatarGameObject));
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning("[OCEchoSight] the clones keep the boxes they have (one that walks far may vanish at times): " + ex);
+        }
+        return true;
     }
 }
 

@@ -99,9 +99,45 @@ public static partial class OCEcho
         var chains = root.GetComponentsInChildren<VRCPhysBone>(true).Where(pb => !InEcho(pb.transform)).Select(RootOf).ToArray();
         bool MovedByBody(Transform t) => humanBones.Contains(t) || bodyBones.Contains(t) || chains.Any(c => t.IsChildOf(c));
         var skinMap = new Dictionary<string, List<string>>();
-        int constraintsAdded = 0, sendersKept = 0, receiversDropped = 0, lightsKept = 0, physAdded = 0, inBodyPlugs = 0, plugFolders = 0, mounted = 0;
         var drivenActive = new HashSet<string>(fx.animationClips.SelectMany(c => AnimationUtility.GetCurveBindings(c))
             .Where(b => b.propertyName == "m_IsActive").Select(b => b.path));
+        var versionMap = new Dictionary<string, List<string>>();
+        var versionOf = new Dictionary<string, HashSet<string>>();
+        var restOf = new List<(GameObject copy, string key, bool live)>();
+        var candidates = plugSkins.Concat(puppetPlugSkins.Where(Toy)).ToArray();
+        IEnumerable<string> ObjectKeys(Transform from, Transform notAbove)
+        {
+            for (var u = from; u && u != root && !(notAbove && notAbove.IsChildOf(u)); u = u.parent) yield return PathOf(root, u) + "|o";
+        }
+        var switchKeys = new HashSet<string>(candidates.Length < 2 ? new string[0] : candidates.SelectMany(x => ObjectKeys(x.transform, null).Append(PathOf(root, x.transform) + "|r")));
+        string SwitchKey(EditorCurveBinding b) => b.propertyName == "m_IsActive" ? b.path + "|o" : b.propertyName == "m_Enabled" && typeof(Renderer).IsAssignableFrom(b.type) ? b.path + "|r" : null;
+        Dictionary<string, bool> Switches(AnimationClip clip)
+        {
+            var found = new Dictionary<string, bool>();
+            foreach (var b in AnimationUtility.GetCurveBindings(clip))
+            {
+                string key = SwitchKey(b);
+                var keys = key == null || !switchKeys.Contains(key) ? null : AnimationUtility.GetEditorCurve(clip, b)?.keys;
+                if (keys != null && keys.Length > 0) found[key] = keys[keys.Length - 1].value > 0.5f;
+            }
+            return found;
+        }
+        var clipSwitches = switchKeys.Count == 0 ? new Dictionary<string, bool>[0] : fx.animationClips.Distinct().Select(Switches).Where(d => d.Count > 1).ToArray();
+        var rivalKeys = new Dictionary<(string, SkinnedMeshRenderer), string[]>();
+        string[] RivalKeys(string key, Transform mine, SkinnedMeshRenderer other)
+        {
+            if (rivalKeys.TryGetValue((key, other), out var known)) return known;
+            bool Clip(string o, bool shown) => clipSwitches.Any(d => d.TryGetValue(key, out bool on) && on == shown && d.TryGetValue(o, out bool its) && its != shown);
+            return rivalKeys[(key, other)] = ObjectKeys(other.transform, mine).Append(PathOf(root, other.transform) + "|r").Where(o => Clip(o, true) && Clip(o, false)).ToArray();
+        }
+        bool CanShow(SkinnedMeshRenderer mesh)
+        {
+            for (var t = mesh.transform; t && t != root; t = t.parent) if (!t.gameObject.activeSelf && !drivenActive.Contains(PathOf(root, t))) return false;
+            return true;
+        }
+        int constraintsAdded = 0, sendersKept = 0, receiversDropped = 0, lightsKept = 0, physAdded = 0, inBodyPlugs = 0, plugFolders = 0, mounted = 0;
+        var drivenRenderers = new HashSet<string>(fx.animationClips.Distinct().SelectMany(c => AnimationUtility.GetCurveBindings(c))
+            .Where(b => b.propertyName == "m_Enabled" && typeof(Renderer).IsAssignableFrom(b.type)).Select(b => b.path));
         var gates = new Dictionary<string, List<(string path, Type type)>>();
         var plugGates = new Dictionary<string, List<(string path, Type type)>>();
         var activeOn = new Dictionary<string, List<string>>();
@@ -246,8 +282,42 @@ public static partial class OCEcho
             bool On(SkinnedMeshRenderer s, Transform p) => s.transform.IsChildOf(p) || plugMeshes.TryGetValue(p, out var its) && its.Contains(s.transform) || s.bones.Any(b => b && b.IsChildOf(p));
             var toys = plugSkins.Concat(puppetPlugSkins.Where(Toy)).Where(s => copies.TryGetValue(s.transform, out var c) && c && c.GetComponent<SkinnedMeshRenderer>()).ToArray();
             bool ShowsMore(SkinnedMeshRenderer skin, Transform w) => Late(skin) && WithClothes(w)
-                || toys.Any(s => s != skin && !s.transform.IsChildOf(w) && (Late(s) || Late(skin)) && SamePlug(s, skin));
+                || toys.Any(s => s != skin && !s.transform.IsChildOf(w) && SamePlug(s, skin) && (Late(s) || Late(skin)));
+            bool ByObject(SkinnedMeshRenderer s) => !plugSkins.Contains(s) && s.gameObject.activeSelf && !drivenActive.Contains(PathOf(root, s.transform)) && copies[s.transform].childCount == 0
+                && copies[s.transform].GetComponents<Component>().All(c => c is Transform || c is SkinnedMeshRenderer);
+            string[] Rivals(SkinnedMeshRenderer skin, string key, Transform w) => !CanShow(skin) ? new string[0] : toys.Where(s => s != skin && !s.transform.IsChildOf(w) && SamePlug(s, skin) && CanShow(s))
+                .SelectMany(s => RivalKeys(key, skin.transform, s).Where(k => k.EndsWith(key.Substring(key.Length - 2), StringComparison.Ordinal) && (k.EndsWith("|o", StringComparison.Ordinal) ? AsObjects(skin, s, k) : ByObject(s)))).Distinct().ToArray();
+            bool AsObjects(SkinnedMeshRenderer skin, SkinnedMeshRenderer other, string key) => root.Find(key.Substring(0, key.Length - 2)) is Transform at && at && !ShowsMore(other, at)
+                && !drivenRenderers.Contains(PathOf(root, skin.transform)) && !drivenRenderers.Contains(PathOf(root, other.transform));
+            bool Followable(SkinnedMeshRenderer skin)
+            {
+                var all = new List<SkinnedMeshRenderer> { skin };
+                for (int i = 0; i < all.Count; i++) all.AddRange(toys.Where(s => !all.Contains(s) && SamePlug(s, all[i]) && CanShow(s)).ToArray());
+                return all.All(s => id == LiveId ? ByObject(s) || plugSkins.Contains(s) : ByObject(s) && !InMenuFolder(s));
+            }
+            bool InMenuFolder(SkinnedMeshRenderer s)
+            {
+                for (var w = s.transform.parent; w && w != root; w = w.parent) if (drivenActive.Contains(PathOf(root, w)) && ShowsMore(s, w)) return true;
+                return false;
+            }
+            void Follow(string key, string[] against, GameObject copy)
+            {
+                if (!versionOf.TryGetValue(key, out var known)) versionOf[key] = known = new HashSet<string>();
+                known.UnionWith(against);
+                restOf.Add((copy, key, id == LiveId));
+            }
             bool WithClothes(Transform w) => w.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(s => s.sharedMesh && !InEcho(s.transform) && !plugSkins.Contains(s) && !(puppetPlugSkins.Contains(s) && Toy(s)));
+            foreach (var skin in toys.Where(ByObject))
+            {
+                string path = PathOf(root, skin.transform); var copy = copies[skin.transform];
+                if (!Followable(skin)) continue;
+                var rivals = Rivals(skin, path + "|r", skin.transform);
+                if (rivals.Length == 0 && !(id == LiveId && drivenRenderers.Contains(path))) continue;
+                if (!versionMap.TryGetValue(path, out var versions)) versionMap[path] = versions = new List<string>();
+                versions.Add(PathOf(root, copy));
+                Follow(path + "|r", rivals, copy.gameObject);
+                if (id == LiveId) liveVersions.Add(copy.GetComponent<SkinnedMeshRenderer>());
+            }
             foreach (var skin in plugSkins.Concat(puppetPlugSkins))
                 for (var w = skin.transform; w && w != root; w = w.parent)
                 {
@@ -255,8 +325,10 @@ public static partial class OCEcho
                     string wp = PathOf(root, w), cp = PathOf(root, folderCopy);
                     if (!pathMap.TryGetValue(wp, out var mapped)) pathMap[wp] = mapped = new List<string>();
                     if (!mapped.Contains(cp)) mapped.Add(cp);
-                    if (id != LiveId && (plugSkins.Contains(skin) || Toy(skin)) && !ShowsMore(skin, w) && !activeOn[id + "/Plug"].Contains(cp))
-                        { activeOn[id + "/Plug"].Add(cp); plugFolders++; }
+                    if (id == LiveId || !plugSkins.Contains(skin) && !Toy(skin) || ShowsMore(skin, w) || activeOn[id + "/Plug"].Contains(cp)) continue;
+                    var rivals = Rivals(skin, wp + "|o", w);
+                    if (rivals.Length > 0) Follow(wp + "|o", rivals, folderCopy.gameObject);
+                    else { activeOn[id + "/Plug"].Add(cp); plugFolders++; }
                 }
             foreach (var pb in plugPhys)
             {
@@ -302,9 +374,18 @@ public static partial class OCEcho
         var none = new List<string>();
         List<string> Targets(EditorCurveBinding b)
         {
+            if (b.propertyName.StartsWith(ValueCurve + "_Portal", StringComparison.Ordinal)) return none;
             var mapped = pathMap.TryGetValue(b.path, out var list) ? list : none;
             var more = b.type == typeof(Transform) ? moveMap : typeof(Renderer).IsAssignableFrom(b.type) && b.propertyName.StartsWith("material._SPS_", StringComparison.Ordinal) ? skinMap : null;
             return more != null && more.TryGetValue(b.path, out var extra) ? mapped.Concat(extra).Distinct().ToList() : mapped;
+        }
+        List<string> Versions(EditorCurveBinding b) => b.propertyName == "m_Enabled" && typeof(Renderer).IsAssignableFrom(b.type) && versionMap.TryGetValue(b.path, out var versions) ? versions : none;
+        string livePrefix = PuppetIds.Contains(LiveId) ? PathOf(root, FindAnchor(root, LiveId)) + "/" : null;
+        List<string> Followers(EditorCurveBinding b, List<string> paths, Dictionary<string, bool> shown)
+        {
+            string key = shown == null ? null : SwitchKey(b);
+            if (key == null || !versionOf.TryGetValue(key, out var against) || !shown.TryGetValue(key, out bool on) || on || against.Any(k => shown.TryGetValue(k, out bool its) && its)) return paths;
+            return paths.Where(p => livePrefix != null && p.StartsWith(livePrefix, StringComparison.Ordinal)).ToList();
         }
         var playerPaths = fx.animationClips.Distinct().SelectMany(c => AnimationUtility.GetCurveBindings(c))
             .Where(b => b.propertyName == SpsPlayerHigh && Targets(b).Count > 0).GroupBy(b => b.path).ToDictionary(g => g.Key, g => g.First());
@@ -334,22 +415,24 @@ public static partial class OCEcho
             result = motion;
             if (motion is AnimationClip clip)
             {
-                var floats = AnimationUtility.GetCurveBindings(clip).Where(b => Targets(b).Count > 0).ToArray();
+                var floats = AnimationUtility.GetCurveBindings(clip).Where(b => Targets(b).Count > 0 || Versions(b).Count > 0).ToArray();
                 var refs = AnimationUtility.GetObjectReferenceCurveBindings(clip).Where(b => pathMap.ContainsKey(b.path)).ToArray();
                 if (floats.Length + refs.Length > 0)
                 {
                     var target = Writable(clip, folder, ref copied);
+                    var shown = versionOf.Count == 0 ? null : Switches(clip);
                     var nb = new List<EditorCurveBinding>(); var nc = new List<AnimationCurve>();
                     foreach (var b in floats)
                     {
                         var curve = AnimationUtility.GetEditorCurve(clip, b);
                         if (curve != null && curve.length > 0)
                             mirrorLog.AppendLine($"{ctxLayer}\t{ctxState}\t{clip.name}\t{b.path}\t{b.type.Name}\t{b.propertyName}\t{curve.keys[0].value}\t{curve.keys[curve.length - 1].value}\t{curve.keys.Min(k => k.value)}\t{curve.keys.Max(k => k.value)}");
-                        foreach (string p in Targets(b))
+                        foreach (string p in Followers(b, Targets(b), shown))
                         {
                             var x = b; x.path = p; nb.Add(x); nc.Add(curve);
                             if (b.propertyName == "m_Enabled") mirroredEnabled.Add((p, b.type));
                         }
+                        foreach (string p in Followers(b, Versions(b), shown)) { nb.Add(EditorCurveBinding.FloatCurve(p, typeof(GameObject), "m_IsActive")); nc.Add(curve); }
                     }
                     if (idClips.Contains(clip))
                         foreach (var offset in playerOffsets)
@@ -386,6 +469,8 @@ public static partial class OCEcho
         }
         foreach (var layer in fx.layers) if (!layer.name.StartsWith("OCEcho", StringComparison.Ordinal)) { ctxLayer = layer.name; Walk(layer.stateMachine); }
         SaveCopies();
+        versionRests.AddRange(restOf.Select(v => (v.copy, v.key, versionOf[v.key].Append(v.key).OrderBy(k => k, StringComparer.Ordinal).ToArray(), v.live)));
+        RestVersions(root);
         {
             string dumpDir = Environment.GetEnvironmentVariable("OC_ECHO_BUILD_OUT");
             if (!string.IsNullOrEmpty(dumpDir))
@@ -412,7 +497,7 @@ public static partial class OCEcho
                 {
                     var state = child.state;
                     if (!state.timeParameterActive || !(state.motion is AnimationClip clip) || clip.length <= 0f) continue;
-                    var bindings = AnimationUtility.GetCurveBindings(clip).Where(b =>
+                    var bindings = AnimationUtility.GetCurveBindings(clip).Where(b => !b.propertyName.StartsWith(ValueCurve + "_Portal", StringComparison.Ordinal)).Where(b =>
                     {
                         var t = root.Find(b.path);
                         return t && plugTop && t.IsChildOf(plugTop) && !InEcho(t);

@@ -214,7 +214,7 @@ public static partial class OCEcho
             {
                 var wearer = root.Find(PathOf(livePuppet, skin.transform));
                 var wearerSkin = wearer ? wearer.GetComponent<SkinnedMeshRenderer>() : null;
-                if (wearerSkin) Add(skin.transform, typeof(SkinnedMeshRenderer), "m_Enabled", wearerSkin.enabled ? 1f : 0f, 0f, true);
+                if (wearerSkin) Add(skin.transform, typeof(SkinnedMeshRenderer), "m_Enabled", wearerSkin.enabled || liveVersions.Contains(skin) ? 1f : 0f, 0f, true);
             }
 
         var machine = AddFaceLayer(fx, "OCEcho Swap Body");

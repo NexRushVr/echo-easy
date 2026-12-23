@@ -58,7 +58,7 @@ public static partial class OCEcho
         c.clones = 0; c.swap = new List<bool>();
         c.kind = default; c.smoothCurve = false;
         string hidden = string.Join(",", settings.hideOnClones.Where(h => h).Select(h => IdentityOf(h)));
-        string pieces = string.Join(",", SpsPieces(root).Select(p => (p.plug ? "P:" : "S:") + p.path));
+        string pieces = string.Join(",", SpsPieceCounts(root).Select(p => (p.plugs + p.sockets > 1 ? $"{p.plugs}P{p.sockets}S:" : p.plugs == 0 ? "S:" : "P:") + p.path));
         string body = settings.cloneBody ? IdentityOf(settings.cloneBody) : "";
         int constraints = CountConstraints(root) - (IsAdded(root) ? CountEchoConstraints(root) : 0);
         int contacts = root.GetComponentsInChildren<ContactBase>(true).Count(x => !InEchoObject(root.transform, x.transform));
