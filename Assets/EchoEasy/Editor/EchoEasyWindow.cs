@@ -453,6 +453,8 @@ public sealed class EchoEasyWindow : EditorWindow
         foreach (var error in lastTest.errors.Distinct().Take(8)) EditorGUILayout.HelpBox(error, MessageType.Error);
         foreach (string left in lastTest.lines.Select(OCEcho.LeftOffWarning).Where(w => w != null).Take(4))
             EditorGUILayout.HelpBox("Some clothes are left off the clones (and off you while you swap) because they can't follow them " + left, MessageType.Warning);
+        foreach (string line in lastTest.lines.Where(l => l.StartsWith(OCEcho.PortalsTag, System.StringComparison.Ordinal)).Distinct().Take(2))
+            EditorGUILayout.HelpBox(line.Substring(OCEcho.PortalsTag.Length).Trim(), MessageType.Warning);
         foreach (var line in lastTest.lines.Take(40)) EditorGUILayout.LabelField(line, EditorStyles.wordWrappedMiniLabel);
         EditorGUILayout.LabelField("Report (for tools and agents): " + EchoEasyReport.Folder, EditorStyles.miniLabel);
     }

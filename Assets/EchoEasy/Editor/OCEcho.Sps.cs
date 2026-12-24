@@ -519,8 +519,19 @@ public static partial class OCEcho
 
         foreach (string id in Cfg.Ids)
         {
-            string play = "OCEcho/" + id + "Play";
+            string play = "OCEcho/" + id + "Play", latch = "OCEcho/" + id + "Captured";
             if (!fx.parameters.Any(p => p.name == play)) throw Failed("Echo play parameter missing: " + play);
+            var latches = fx.parameters.Where(p => p.type == AnimatorControllerParameterType.Bool
+                && (p.name == latch || p.name.EndsWith("_" + latch, StringComparison.Ordinal))).Select(p => p.name).ToArray();
+            if (latches.Length != 1 && !latches.Contains(latch))
+            {
+                string seen = string.Join(", ", fx.parameters.Where(p => p.name.EndsWith(id + "Captured", StringComparison.Ordinal)).Select(p => p.name + " " + p.type));
+                Debug.LogWarning($"[OCEcho] clone {id}: expected one Bool parameter named or ending in '{latch}', found {latches.Length} ({seen}), so its SPS switches wait for Play only");
+                latch = null;
+            }
+            else if (!latches.Contains(latch)) latch = latches[0];
+            var needed = latch != null ? new[] { play, latch } : new[] { play };
+            report.AppendLine($"gate {id}: waits for {string.Join(" + ", needed)}");
             foreach (var (kind, suffix, list) in new[] { ("Sockets", SpsRecv, gates[id]), ("Plug", SpsPen, plugGates[id]) })
             {
                 if (!SpsSwitches.Contains(suffix)) continue;
@@ -556,8 +567,8 @@ public static partial class OCEcho
                     + $" active on {activeOn[key].Count} / off {activeOff[key].Count} objects, {floatOn[key].Count} material switches");
                 machine.defaultState = off;
                 var tOn = off.AddTransition(on); tOn.hasExitTime = false; tOn.duration = 0f;
-                tOn.AddCondition(AnimatorConditionMode.If, 0f, play); tOn.AddCondition(AnimatorConditionMode.If, 0f, toggle);
-                foreach (string param in new[] { play, toggle })
+                foreach (string param in needed.Append(toggle)) tOn.AddCondition(AnimatorConditionMode.If, 0f, param);
+                foreach (string param in needed.Append(toggle))
                 {
                     var tOff = on.AddTransition(off); tOff.hasExitTime = false; tOff.duration = 0f;
                     tOff.AddCondition(AnimatorConditionMode.IfNot, 0f, param);
