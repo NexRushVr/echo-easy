@@ -41,14 +41,15 @@ No paid add-ons, no server, no account. If you can upload an avatar, you can do 
 ## Which version for my avatar?
 
 We put most of these on a test avatar with loop and Still clones, switched its outfit toggles in Unity and compared the clones with
-the avatar. A few (face tracking, Poiyomi, Marshmallow PB) we only checked on a finished avatar. The 0.2.5 rows were tested in Unity
+the avatar. A few (face tracking, Poiyomi, Marshmallow PB) we only checked on a finished avatar. The 0.2.5 and 0.2.6 rows were tested in Unity
 and not in VRChat yet. If something looks different in game, please [tell us](../../issues).
 
-**Get 0.2.5.** The 0.2.4 column is there so you can see what changes when you update.
+**Get 0.2.6.** The tables hold for 0.2.5 too, except for what is listed under *Fixed in 0.2.6* below. The 0.2.4 column is there so you can see what
+changes when you update.
 
 **Outfits and toggles**
 
-| Your avatar uses | 0.2.4 (older) | 0.2.5 (latest) |
+| Your avatar uses | 0.2.4 (older) | 0.2.5 and 0.2.6 (latest) |
 | --- | --- | --- |
 | Objects switched on and off: VRCFury, Modular Avatar *Object Toggle*, lilycalInventory, Avatar Menu Creator for MA, or your own animator layers | Works. Outfits left on in Unity can all show on clones | Works |
 | Color, material or shape toggles: VRCFury, Modular Avatar *Material Setter* / *Shape Changer* / *Blendshape Sync*, lilycalInventory, or your own animator layers and blend trees | Clones keep the colors and shapes from Unity | Works with *Clones wear every outfit* on (it is by default). A Still clone keeps the face mesh's shapes from when you placed it |
@@ -58,7 +59,7 @@ and not in VRChat yet. If something looks different in game, please [tell us](..
 
 **Tools that change your body or meshes**
 
-| Your avatar uses | 0.2.4 (older) | 0.2.5 (latest) |
+| Your avatar uses | 0.2.4 (older) | 0.2.5 and 0.2.6 (latest) |
 | --- | --- | --- |
 | Modular Avatar *Shape Changer* (Delete), *Mesh Cutter* or *Scale Adjuster* on your body | Clones keep the body from Unity | Works, also by toggle with *Clones wear every outfit* on. Not when that mesh also has an SPS plug |
 | AAO *Remove Mesh By BlendShape*, *Freeze BlendShape* | Clones keep the whole mesh, and don't follow shape toggles | Works |
@@ -70,7 +71,7 @@ and not in VRChat yet. If something looks different in game, please [tell us](..
 
 **Everything else**
 
-| Your avatar uses | 0.2.4 (older) | 0.2.5 (latest) |
+| Your avatar uses | 0.2.4 (older) | 0.2.5 and 0.2.6 (latest) |
 | --- | --- | --- |
 | GoGo Loco (VRCFury or Modular Avatar version) | Works | Works |
 | Face tracking (VRCFT templates) | Works. Ears it moves stay still on clones | Works. Ears it moves stay still on clones |
@@ -81,7 +82,7 @@ and not in VRChat yet. If something looks different in game, please [tell us](..
 | SPS with VRCFury 1.1437 (SPS 2) | Clones can carry SPS | Clones can carry SPS (off at start on new setups). Their plug is set up to bend too, and plain mesh toys and sockets your menu moves work |
 | SPS with newer VRCFury (SPS 3) | Clones have no SPS | Clones have no SPS |
 
-Several at once work too on 0.2.5: we tested GoGo Loco together with Modular Avatar or lilycalInventory toggles, a mesh tool and a
+Several at once work too on 0.2.5 and 0.2.6: we tested GoGo Loco together with Modular Avatar or lilycalInventory toggles, a mesh tool and a
 texture tool on one avatar.
 
 ### Problems in versions before 0.2.5
@@ -105,22 +106,25 @@ correctly over any older version.
 visible while you swap places.
 
 **0.2.11 or older, clones that carry SPS (VRCFury with SPS 2, for example 1.1437):** if Echo Portals was set up before the clones existed, or was set up with its version
-0.2.9 or older, the upload of a looping clone can stop with an error (the 0.2.6 beta 2 names Echo Portals in it). A clone that does
+0.2.9 or older, the upload of a looping clone can stop with an error (Echo Easy 0.2.6 names Echo Portals in it). A clone that does
 upload, Still or looping, can show a stray copy of its toy or socket at the orange portal.
 
 For both: update Echo Portals to 0.2.12 and upload again. You do not have to add your clones or portals again.
 
-### Still open in 0.2.5
+### Fixed in 0.2.6
 
-The 0.2.6 beta fixes these. It is tested in Unity, not yet in VRChat.
+0.2.5 has these problems and 0.2.6 fixes them. Update Echo Easy and upload again. You do not have to add the clones again; only if a plug and a
+socket sit on the same object, press **Update clones** once first. 0.2.6 is tested in Unity, not yet in VRChat.
 
 - **Clones that walk:** on avatars with merged meshes (for example by AAO) or meshes without a root bone in the skeleton, a looping clone can vanish
   while it replays a walk and the spot where you placed it is out of view.
 - **A plug and a socket on the same object** stop the build. Until you update, put them on two objects.
-- **Two versions of a toy on one SPS plug:** if both start on in Unity, or your menu switches only the renderer, clones can show both. The beta fixes this
+- **Two versions of a toy on one SPS plug:** if both start on in Unity, or your menu switches only the renderer, clones can show both. 0.2.6 fixes this
   when all versions on the plug are switched the same simple way.
+- **While you swap places with a clone,** a toy that you hide by its renderer stays visible on the body you wear. 0.2.6 hides
+  it there too, except on a plug where one of the toy versions is on *Hide on clones*.
 - **Someone who joins after you placed a clone** (clones that carry SPS): for them that clone's toy and SPS parts can be switched on at your own
-  hips until you place the clone again. Fixed in 0.2.6 beta 2.
+  hips until you place the clone again.
 
 <details>
 <summary>Versions we tested with</summary>
@@ -128,7 +132,7 @@ The 0.2.6 beta fixes these. It is tested in Unity, not yet in VRChat.
 VRCFury 1.1437, 1.1544 and 1.1563 (1.1426 with older Echo Easy versions) · Modular Avatar 1.18.7, 1.19.5 and 1.20.1 · AAO 1.9.26 · Poiyomi Pro 11.0.42 ·
 lilToon 2.3.4 and 2.4.1 · lilycalInventory 1.5.2 · Avatar Menu Creator for MA 1.39.0 · Meshia 3.3.1 · lilNDMFMeshSimplifier 0.3.0 · TexTransTool 1.0.2 ·
 Avatar Compressor 0.9.0 · Floor Adjuster 1.1.2 · GoGo Loco 1.8.6 · Avatar Limb Scaling 1.2.0 · VRCFT templates 7.0.5 ·
-Echo Portals 0.2.6 to 0.2.12
+Echo Portals 0.2.6 to 0.2.13
 
 </details>
 

@@ -74,6 +74,8 @@ public static partial class OCEcho
         var plugBones = new HashSet<Transform>(plugSkins.SelectMany(r => r.bones).Where(b => b));
         var puppetPlugSkins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
             .Where(r => !InEcho(r.transform) && r.sharedMesh && OnPuppet(r.transform) && !plugSkins.Contains(r) && !Hidden(r) && OfPlug(r)).ToArray();
+        var lostToys = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+            .Where(r => !InEcho(r.transform) && r.sharedMesh && (Hidden(r) || leftOff.Contains(r.transform)) && OfPlug(r) && Toy(r) && !OffForGood(r)).ToArray();
         plugBones.UnionWith(puppetPlugSkins.SelectMany(r => r.bones).Where(b => b && !OnPuppet(b)));
         var clonePhys = new HashSet<Transform>(!puppet0 ? new Transform[0] : puppet0.GetComponentsInChildren<VRCPhysBone>(true).Select(RootOf));
         bool HasPhysBone(Transform wearer) => OnPuppet(wearer) && clonePhys.Contains(puppet0.Find(PuppetRelPath(PathOf(root, wearer), wearerArmature)));
@@ -293,6 +295,7 @@ public static partial class OCEcho
             {
                 var all = new List<SkinnedMeshRenderer> { skin };
                 for (int i = 0; i < all.Count; i++) all.AddRange(toys.Where(s => !all.Contains(s) && SamePlug(s, all[i]) && CanShow(s)).ToArray());
+                if (id == LiveId && lostToys.Any(lost => all.Any(s => SamePlug(lost, s)))) return false;
                 return all.All(s => id == LiveId ? ByObject(s) || plugSkins.Contains(s) : ByObject(s) && !InMenuFolder(s));
             }
             bool InMenuFolder(SkinnedMeshRenderer s)

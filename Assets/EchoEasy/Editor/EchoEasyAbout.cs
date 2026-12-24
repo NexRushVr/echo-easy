@@ -6,7 +6,7 @@ using UnityEngine;
 internal static class EchoEasyAbout
 {
     public const string Version = "0.2.6";
-    const string Beta = "beta.2";
+    const string Beta = "";
     public static string Release => Beta.Length > 0 ? Version + "-" + Beta : Version;
 
     public const string NeedsVrcFury = "Echo Easy needs VRCFury, and this project does not have it. Add VRCFury to the project in the"
