@@ -23,7 +23,7 @@ public sealed class EchoEasyWindow : EditorWindow
     EchoEasyReport lastTest;
     bool showTerms, showWhy, showBones, showSps, newFolder;
     OCEcho.Estimate cachedEstimate;
-    List<(string path, bool plug)> cachedPieces;
+    List<(string path, int plugs, int sockets)> cachedPieces;
     List<string> cachedFolders;
     GameObject cachedFor;
 
@@ -268,7 +268,7 @@ public sealed class EchoEasyWindow : EditorWindow
         EditorGUILayout.Space();
         s.cloneSize = EditorGUILayout.Slider(T.CloneSize, EchoEasySettings.ClampSize(s.cloneSize), EchoEasySettings.MinSize, EchoEasySettings.MaxSize);
         s.everyOutfit = EditorGUILayout.Toggle(T.EveryOutfit, s.everyOutfit);
-        s.stopIfClonesCantWear = EditorGUILayout.Toggle(T.StopIfCantWear, s.stopIfClonesCantWear);
+        s.stopIfClonesCantWear = EditorGUILayout.ToggleLeft(T.StopIfCantWear, s.stopIfClonesCantWear);
         var so = new SerializedObject(s);
         EditorGUILayout.PropertyField(so.FindProperty("hideOnClones"), T.Hide, true);
         so.ApplyModifiedProperties();
@@ -292,26 +292,40 @@ public sealed class EchoEasyWindow : EditorWindow
             EditorGUILayout.HelpBox(EchoEasyAbout.Sps3Note, MessageType.Info);
             return;
         }
-        var pieces = cachedPieces ?? (cachedPieces = OCEcho.SpsPieces(root));
+        var pieces = cachedPieces ?? (cachedPieces = OCEcho.SpsPieceCounts(root));
         int kept = pieces.Count(p => !s.spsSkip.Contains(p.path));
         bool carry = EditorGUILayout.Toggle(T.SpsCarry, kept > 0);
         if (!carry && kept > 0) { s.spsSkip = pieces.Select(p => p.path).ToList(); return; }
         if (carry && kept == 0) { s.spsSkip.Clear(); kept = pieces.Count; }
         if (!carry) { EditorGUILayout.LabelField("The clones have no SPS: fewer contacts, and more than 4 clones are allowed.", EditorStyles.wordWrappedMiniLabel); return; }
         s.clonesStartWithSps = EditorGUILayout.Toggle(T.SpsStart, s.clonesStartWithSps);
-        showSps = EditorGUILayout.Foldout(showSps, new GUIContent($"{T.SpsPieces.text}: {kept} of {pieces.Count}", T.SpsPieces.tooltip), true);
+        showSps = EditorGUILayout.Foldout(showSps, new GUIContent(SpsPiecesLabel(pieces, s.spsSkip), T.SpsPieces.tooltip), true);
         if (!showSps) return;
         EditorGUI.indentLevel++;
         foreach (var piece in pieces)
         {
             bool on = !s.spsSkip.Contains(piece.path);
-            string label = $"{OCEcho.SpsPieceName(piece.path)} ({(piece.plug ? "plug, about 4" : "socket, about 2")} contacts per clone)";
-            bool now = EditorGUILayout.ToggleLeft(new GUIContent(label, piece.path), on);
+            bool now = EditorGUILayout.ToggleLeft(new GUIContent(SpsPieceLabel(piece), piece.path), on);
             if (now && !on) s.spsSkip.Remove(piece.path);
             if (!now && on) s.spsSkip.Add(piece.path);
         }
         if (kept == 0) EditorGUILayout.LabelField("No pieces ticked: the clones carry no SPS.", EditorStyles.wordWrappedMiniLabel);
         EditorGUI.indentLevel--;
+    }
+
+    static string SpsPiecesLabel(List<(string path, int plugs, int sockets)> pieces, List<string> skip) =>
+        $"{T.SpsPieces.text}: {pieces.Where(p => !skip.Contains(p.path)).Sum(p => p.plugs + p.sockets)} of {pieces.Sum(p => p.plugs + p.sockets)}";
+
+    static string SpsPieceLabel((string path, int plugs, int sockets) piece)
+    {
+        string Named(int n, string one) => n == 0 ? null : n == 1 ? one : n + " " + one + "s";
+        return $"{OCEcho.SpsPieceName(piece.path)} ({string.Join(" + ", new[] { Named(piece.plugs, "plug"), Named(piece.sockets, "socket") }.Where(x => x != null))}, about {piece.plugs * 4 + piece.sockets * 2} contacts per clone)";
+    }
+
+    internal static string[] SpsPieceLabels(GameObject root)
+    {
+        var pieces = OCEcho.SpsPieceCounts(root);
+        return new[] { SpsPiecesLabel(pieces, new List<string>()) }.Concat(pieces.Select(SpsPieceLabel)).ToArray();
     }
 
     internal static bool ClampClones(EchoEasySettings s)
@@ -439,6 +453,8 @@ public sealed class EchoEasyWindow : EditorWindow
         foreach (var error in lastTest.errors.Distinct().Take(8)) EditorGUILayout.HelpBox(error, MessageType.Error);
         foreach (string left in lastTest.lines.Select(OCEcho.LeftOffWarning).Where(w => w != null).Take(4))
             EditorGUILayout.HelpBox("Some clothes are left off the clones (and off you while you swap) because they can't follow them " + left, MessageType.Warning);
+        foreach (string line in lastTest.lines.Where(l => l.StartsWith(OCEcho.PortalsTag, System.StringComparison.Ordinal)).Distinct().Take(2))
+            EditorGUILayout.HelpBox(line.Substring(OCEcho.PortalsTag.Length).Trim(), MessageType.Warning);
         foreach (var line in lastTest.lines.Take(40)) EditorGUILayout.LabelField(line, EditorStyles.wordWrappedMiniLabel);
         EditorGUILayout.LabelField("Report (for tools and agents): " + EchoEasyReport.Folder, EditorStyles.miniLabel);
     }

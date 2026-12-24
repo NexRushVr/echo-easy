@@ -89,13 +89,13 @@ public static partial class OCEcho
         var swap = ids.Select((_, i) => EchoEasySettings.SwapFor(s, i)).ToArray();
         string name = root.name.Replace("(Clone)", "").Trim();
         var skip = (s.spsSkip ?? new List<string>()).ToArray();
-        var kept = SpsPieces(root).Where(piece => !skip.Contains(piece.path)).ToArray();
+        var kept = SpsPieceCounts(root).Where(piece => !skip.Contains(piece.path)).ToArray();
         bool sps = EchoEasyAbout.CanCopySps && HasSps(root) && kept.Length > 0;
         return new EchoConfig
         {
             Root = name, AssetRoot = assetRootOverride ?? ToolAssetRoot + "/" + SafeFolderName(name), Label = "echoeasy-tool",
             Ids = ids, Slots = Mathf.Max(2, s.poses), Rate = Mathf.Max(1, s.posesPerSecond), LocalOnly = false,
-            ConstraintLimit = SdkConstraintCap, Sps = sps, SpsSkip = skip, SpsPlug = kept.Any(k => k.plug), SpsSockets = kept.Any(k => !k.plug),
+            ConstraintLimit = SdkConstraintCap, Sps = sps, SpsSkip = skip, SpsPlug = kept.Any(k => k.plugs > 0), SpsSockets = kept.Any(k => k.sockets > 0),
             Swap = swap.Any(x => x), SwapClones = swap,
             EasyMenu = true, SpsDefaultOn = s.clonesStartWithSps, MenuPath = s.menuFolder ?? "",
             HideNames = new string[0], HideObjects = settings.hideOnClones.Where(x => x).ToArray(), FromTool = true,
@@ -124,7 +124,7 @@ public static partial class OCEcho
     internal static void RememberBuildConfig(GameObject avatar)
     {
         BuildConfigs.Clear();
-        unsavedCopies.Clear(); editedInPlace.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear(); spsSkins.Clear();
+        unsavedCopies.Clear(); editedInPlace.Clear(); movedPlugs.Clear(); movedPlugSkins.Clear(); placedSkins.Clear(); spsSkins.Clear(); versionRests.Clear(); liveVersions.Clear();
         var settings = avatar ? avatar.GetComponent<EchoEasySettings>() : null;
         if (settings && settings.builtVersion > 0) BuildConfigs[avatar.GetInstanceID()] = FromSettings(settings, avatar);
     }
@@ -340,21 +340,31 @@ public static partial class OCEcho
         return standInBones.Contains(HumanTrait.BoneName[(int)bone]);
     }
 
-    internal static List<(string path, bool plug)> SpsPieces(GameObject root)
+    internal static List<(string path, bool plug)> SpsPieces(GameObject root) =>
+        AllSpsPieces(root).GroupBy(p => p.path).Select(g => (g.Key, g.First().plug)).ToList();
+
+    internal static List<(string path, int plugs, int sockets)> SpsPieceCounts(GameObject root) =>
+        AllSpsPieces(root).GroupBy(p => p.path).Select(g =>
+        {
+            int Count(bool plug) => Math.Max(g.Count(p => p.plug == plug && !p.baked), g.Count(p => p.plug == plug && p.baked));
+            return (g.Key, Count(true), Count(false));
+        }).ToList();
+
+    static List<(string path, bool plug, bool baked)> AllSpsPieces(GameObject root)
     {
-        var pieces = new List<(string path, bool plug)>();
+        var pieces = new List<(string path, bool plug, bool baked)>();
         foreach (var c in root.GetComponentsInChildren<MonoBehaviour>(true))
         {
             if (!c || InEchoObject(root.transform, c.transform)) continue;
             string type = c.GetType().FullName;
             bool plug = type == "VF.Component.VRCFuryHapticPlug" || c.GetType().Name == "VRCFuryHapticPlug";
             bool socket = type == "VF.Component.VRCFuryHapticSocket" || c.GetType().Name == "VRCFuryHapticSocket";
-            if (plug || socket) pieces.Add((PathOf(root.transform, c.transform), plug));
+            if (plug || socket) pieces.Add((PathOf(root.transform, c.transform), plug, false));
         }
         foreach (var t in root.GetComponentsInChildren<Transform>(true))
             if (IsSpsBake(t) && t.parent && !InEchoObject(root.transform, t))
-                pieces.Add((PathOf(root.transform, t.parent), IsPlugBake(t)));
-        return pieces.GroupBy(p => p.path).Select(g => g.First()).ToList();
+                pieces.Add((PathOf(root.transform, t.parent), IsPlugBake(t), true));
+        return pieces;
     }
 
     internal static int FingerJointCount(Animator animator) => !animator ? 0 :

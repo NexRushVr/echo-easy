@@ -124,11 +124,24 @@ public static partial class OCEcho
         report.AppendLine($"OCECHO_CURVES {clone.Id} record=verified play=finite/increasing/normalized/sourced");
     }
 
+    internal const string PortalsTag = "[OCEchoPortals]";
+    static string portalAdvice;
+    static string WithPortalAdvice(string reason) => portalAdvice == null ? reason : reason + ". " + portalAdvice;
     internal static string ValidateCompiled(GameObject root)
     {
         Configure(ConfigFor(root));
+        portalAdvice = null;
+        var cloneInPortal = root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => InPortalRig(t, root.transform)
+            && System.Text.RegularExpressions.Regex.IsMatch(t.name, "^Echo(Live|[0-9][0-9])_Anchor$"));
+        if (cloneInPortal)
+        {
+            string advice = "Echo Portals 0.2.11 or older copied part of a clone into a portal (" + PathOf(root.transform, cloneInPortal)
+                + "). Update Echo Portals to 0.2.12 or newer and upload again; you do not have to set anything up again";
+            portalAdvice = advice;
+            Debug.LogWarning(PortalsTag + " " + advice + ".");
+        }
         int count = CountConstraints(root);
-        if (count > ConstraintLimit) throw Failed($"compiled avatar has {count} constraints, limit {ConstraintLimit}");
+        if (count > ConstraintLimit) throw Failed(WithPortalAdvice($"compiled avatar has {count} constraints, limit {ConstraintLimit}"));
         if (root.GetComponentsInChildren<VRC.Core.PipelineManager>(true).Length != 1)
             throw Failed("compiled avatar must have one pipeline manager");
         var behind = OutfitsLeftBehind(root.transform);
@@ -297,7 +310,7 @@ public static partial class OCEcho
                     bool rests = state.writeDefaultValues && (clips.Length == 0 || curves.Any(c => c == null))
                         && !(AnimationUtility.GetFloatValue(root.gameObject, b, out float rest) && rest == hidden[b]);
                     if (rests || curves.Any(c => c != null && !HoldsValue(c, hidden[b])))
-                        throw Failed($"the layer '{later.name}' comes after the swap body layer and animates {b.path} ({b.propertyName}): it would override the hide while you are swapped");
+                        throw Failed(WithPortalAdvice($"the layer '{later.name}' comes after the swap body layer and animates {b.path} ({b.propertyName}): it would override the hide while you are swapped"));
                 }
     }
 
@@ -412,6 +425,8 @@ public static partial class OCEcho
             if (!writesWeights) continue;
             var badBinding = bindings.Where(b => b.propertyName.StartsWith(WeightPrefix, StringComparison.Ordinal) && !IsSpsCopyPath(b.path))
                 .FirstOrDefault(b => !root.Find(b.path) || !root.Find(b.path).GetComponent(b.type));
+            if (badBinding.path != null && portalAdvice != null && badBinding.path.StartsWith("Portal/", StringComparison.Ordinal) && clip.isLooping && Mathf.Abs(clip.length - TakeSeconds) <= 0.001f)
+                throw Failed(portalAdvice + $" (clone {id}, clip '{clip.name}', no target for {badBinding.path})");
             if (!clip.isLooping || Mathf.Abs(clip.length - TakeSeconds) > 0.001f || badBinding.path != null)
                 throw Failed("compiled playback bindings or loop are invalid for " + id + $" (state '{state.name}', clip '{clip.name}', looping={clip.isLooping},"
                     + $" length={clip.length} vs {TakeSeconds}, missing binding='{badBinding.path}' {badBinding.type?.Name} {badBinding.propertyName})");

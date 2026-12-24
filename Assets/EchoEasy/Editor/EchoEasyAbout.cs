@@ -5,7 +5,7 @@ using UnityEngine;
 
 internal static class EchoEasyAbout
 {
-    public const string Version = "0.2.5";
+    public const string Version = "0.2.6";
     const string Beta = "";
     public static string Release => Beta.Length > 0 ? Version + "-" + Beta : Version;
 
