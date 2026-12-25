@@ -126,13 +126,27 @@ socket sit on the same object, press **Update clones** once first. 0.2.6 is test
 - **Someone who joins after you placed a clone** (clones that carry SPS): for them that clone's toy and SPS parts can be switched on at your own
   hips until you place the clone again.
 
+### Fixed in the 0.2.7 beta
+
+0.2.6 has these problems. The beta is tested in Unity, not yet in VRChat. If 0.2.6 works for you, you can wait for the stable 0.2.7.
+
+- **Still clones can be missing for other players** whose game updates your avatar slowly. After updating to the beta, press **Update clones** and
+  upload again.
+- **Uploads for Android and iOS** with clones that carry SPS can stop with an unclear error. The beta leaves all clones out of phone uploads; your PC
+  version keeps them.
+- **An object of your own directly under your avatar** whose name begins with "Echo" and ends with "_Anchor" is deleted by *Add clones* and
+  *Update clones*. On 0.2.6, rename it first.
+
+**Not fixed yet, also in the beta:** with two versions of a toy in two folders, both off in Unity when you add the clones, and a separate toggle that
+hides the main mesh, a clone can show only a small part of the toy. Switch one of the two folders on in Unity and press **Update clones**.
+
 <details>
 <summary>Versions we tested with</summary>
 
 VRCFury 1.1437, 1.1544 and 1.1563 (1.1426 with older Echo Easy versions) · Modular Avatar 1.18.7, 1.19.5 and 1.20.1 · AAO 1.9.26 · Poiyomi Pro 11.0.42 ·
 lilToon 2.3.4 and 2.4.1 · lilycalInventory 1.5.2 · Avatar Menu Creator for MA 1.39.0 · Meshia 3.3.1 · lilNDMFMeshSimplifier 0.3.0 · TexTransTool 1.0.2 ·
 Avatar Compressor 0.9.0 · Floor Adjuster 1.1.2 · GoGo Loco 1.8.6 · Avatar Limb Scaling 1.2.0 · VRCFT templates 7.0.5 ·
-Echo Portals 0.2.6 to 0.2.13
+Echo Portals 0.2.6 to 0.2.14
 
 </details>
 
