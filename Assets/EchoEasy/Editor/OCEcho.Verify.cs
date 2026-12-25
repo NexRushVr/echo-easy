@@ -371,7 +371,9 @@ public static partial class OCEcho
         var puppet = anchor ? anchor.Find(prefix + "PuppetAnchor/Puppet") : null;
         if (!puppet) throw Failed("compiled still clone has no puppet " + id);
         if (anchor.Find(prefix + "Slots") || anchor.Find(prefix + "Relays")) throw Failed("compiled still clone has slot/relay objects " + id);
-        var capture = puppet.GetComponentsInChildren<VRCConstraintBase>(true).Where(c => !c.IsActive && !IsSpsCopyPath(PathOf(root, c.transform))).ToArray();
+        var ofToys = new System.Collections.Generic.HashSet<string>(toyConstraints.Where(t => t).Select(t => PathOf(root, t)));
+        bool Foreign(string path) => IsSpsCopyPath(path) || ofToys.Contains(path);
+        var capture = puppet.GetComponentsInChildren<VRCConstraintBase>(true).Where(c => !c.IsActive && !Foreign(PathOf(root, c.transform))).ToArray();
         if (capture.Length == 0) throw Failed("compiled still clone has no captures at rest " + id);
         var hips = anchor.Find(prefix + "StillHips");
         if (hips && !hips.GetComponent<VRCConstraintBase>()) throw Failed("compiled still clone lost its hips capture " + id);
@@ -383,7 +385,7 @@ public static partial class OCEcho
         {
             if (!(state.motion is AnimationClip clip)) continue;
             var bindings = AnimationUtility.GetCurveBindings(clip);
-            var captureBindings = bindings.Where(b => (b.path == hipsPath || b.path.StartsWith(capturePath, StringComparison.Ordinal)) && !IsSpsCopyPath(b.path)
+            var captureBindings = bindings.Where(b => (b.path == hipsPath || b.path.StartsWith(capturePath, StringComparison.Ordinal)) && !Foreign(b.path)
                 && b.propertyName == nameof(VRCConstraintBase.IsActive)).ToArray();
             if (bindings.Any(b => b.path.Contains(prefix + "Relays/")))
                 throw Failed("compiled still clone writes relay weights in " + clip.name);

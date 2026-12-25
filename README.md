@@ -32,7 +32,7 @@ No paid add-ons, no server, no account. If you can upload an avatar, you can do 
   switched off: turn them on per clone in the game menu, or tick *Clones start with SPS on* before you add the clones. With
   SPS 3 (newer VRCFury, tested 1.1544) the clones are added without them, and the window says so.
 
-### New in the 0.2.7 beta
+### New in 0.2.7
 
 Tested in Unity, not yet in VRChat. The new tricks and looks are off until you turn them on.
 
@@ -55,15 +55,15 @@ Tested in Unity, not yet in VRChat. The new tricks and looks are off until you t
 ## Which version for my avatar?
 
 We put most of these on a test avatar with loop and Still clones, switched its outfit toggles in Unity and compared the clones with
-the avatar. A few (face tracking, Poiyomi, Marshmallow PB) we only checked on a finished avatar. The 0.2.5 and 0.2.6 rows were tested in Unity
+the avatar. A few (face tracking, Poiyomi, Marshmallow PB) we only checked on a finished avatar. The columns from 0.2.5 on were tested in Unity
 and not in VRChat yet. If something looks different in game, please [tell us](../../issues).
 
-**Get 0.2.6.** The tables hold for 0.2.5 too, except for what is listed under *Fixed in 0.2.6* below. The 0.2.4 column is there so you can see what
+**Get 0.2.7.** The tables hold for 0.2.5 and 0.2.6 too, except for what is listed under *Fixed in 0.2.6* and *Fixed in 0.2.7* below. The 0.2.4 column is there so you can see what
 changes when you update.
 
 **Outfits and toggles**
 
-| Your avatar uses | 0.2.4 (older) | 0.2.5 and 0.2.6 (latest) |
+| Your avatar uses | 0.2.4 (older) | 0.2.5 to 0.2.7 (latest) |
 | --- | --- | --- |
 | Objects switched on and off: VRCFury, Modular Avatar *Object Toggle*, lilycalInventory, Avatar Menu Creator for MA, or your own animator layers | Works. Outfits left on in Unity can all show on clones | Works |
 | Color, material or shape toggles: VRCFury, Modular Avatar *Material Setter* / *Shape Changer* / *Blendshape Sync*, lilycalInventory, or your own animator layers and blend trees | Clones keep the colors and shapes from Unity | Works with *Clones wear every outfit* on (it is by default). A Still clone keeps the face mesh's shapes from when you placed it |
@@ -73,7 +73,7 @@ changes when you update.
 
 **Tools that change your body or meshes**
 
-| Your avatar uses | 0.2.4 (older) | 0.2.5 and 0.2.6 (latest) |
+| Your avatar uses | 0.2.4 (older) | 0.2.5 to 0.2.7 (latest) |
 | --- | --- | --- |
 | Modular Avatar *Shape Changer* (Delete), *Mesh Cutter* or *Scale Adjuster* on your body | Clones keep the body from Unity | Works, also by toggle with *Clones wear every outfit* on. Not when that mesh also has an SPS plug |
 | AAO *Remove Mesh By BlendShape*, *Freeze BlendShape* | Clones keep the whole mesh, and don't follow shape toggles | Works |
@@ -85,7 +85,7 @@ changes when you update.
 
 **Everything else**
 
-| Your avatar uses | 0.2.4 (older) | 0.2.5 and 0.2.6 (latest) |
+| Your avatar uses | 0.2.4 (older) | 0.2.5 to 0.2.7 (latest) |
 | --- | --- | --- |
 | GoGo Loco (VRCFury or Modular Avatar version) | Works | Works |
 | Face tracking (VRCFT templates) | Works. Ears it moves stay still on clones | Works. Ears it moves stay still on clones |
@@ -96,7 +96,7 @@ changes when you update.
 | SPS with VRCFury 1.1437 (SPS 2) | Clones can carry SPS | Clones can carry SPS (off at start on new setups). Their plug is set up to bend too, and plain mesh toys and sockets your menu moves work |
 | SPS with newer VRCFury (SPS 3) | Clones have no SPS | Clones have no SPS |
 
-Several at once work too on 0.2.5 and 0.2.6: we tested GoGo Loco together with Modular Avatar or lilycalInventory toggles, a mesh tool and a
+Several at once work too from 0.2.5 on: we tested GoGo Loco together with Modular Avatar or lilycalInventory toggles, a mesh tool and a
 texture tool on one avatar.
 
 ### Problems in versions before 0.2.5
@@ -140,21 +140,29 @@ socket sit on the same object, press **Update clones** once first. 0.2.6 is test
 - **Someone who joins after you placed a clone** (clones that carry SPS): for them that clone's toy and SPS parts can be switched on at your own
   hips until you place the clone again.
 
-### Fixed in the 0.2.7 beta
+### Fixed in 0.2.7
 
-0.2.6 has these problems. The beta is tested in Unity, not yet in VRChat. If 0.2.6 works for you, you can wait for the stable 0.2.7.
+0.2.6 has these problems. 0.2.7 is tested in Unity, not yet in VRChat.
 
-- **Still clones can be missing for other players** whose game updates your avatar slowly. After updating to the beta, press **Update clones** and
+- **Still clones can be missing for other players** whose game updates your avatar slowly. After updating, press **Update clones** and
   upload again.
-- **Uploads for Android and iOS** with clones that carry SPS can stop with an unclear error. The beta leaves all clones out of phone uploads; your PC
+- **Uploads for Android and iOS** with clones that carry SPS can stop with an unclear error. 0.2.7 leaves all clones out of phone uploads; your PC
   version keeps them.
 - **An object of your own directly under your avatar** whose name begins with "Echo" and ends with "_Anchor" is deleted by *Add clones* and
   *Update clones*. On 0.2.6, rename it first.
+- **Ctrl+Z right after *Add clones* or *Update clones*** empties the clones' animator, and the next build stops. On 0.2.6, press **Update clones** to repair it.
+- **With Modular Avatar and clones that carry SPS,** if the toy or its second version was off in Unity when you added the clones: a clone can show two
+  versions of a toy at once, clothes in the same folder as a toy can stay on the clone, and a toy with its own constraint can stop the build of a Still
+  clone. 0.2.7 fixes the constraint, and shows the right version in many more setups, as long as your menu switches all versions the same way, by
+  their mesh renderer (the object itself stays on). It doesn't fix every setup.
 
-**Not fixed yet, also in the beta:** with two versions of a toy in two folders, both off in Unity when you add the clones, and a separate toggle that
-hides the main mesh, a clone can show only a small part of the toy. In Unity, switch on the folder of the
+**Not fixed yet:** with two versions of a toy in two folders, both off in Unity when you add the clones, and a separate toggle that
+hides the main mesh, a clone can show only a small part of the toy, or no toy at all. In Unity, switch on the folder of the
 version that has the hide toggle, leave the other one off, and press **Update clones**. Then press Play and check that the toy is still off on
 your own avatar at the start.
+
+Clones can also still show two versions of a toy when your menu mixes ways of switching them (one by its renderer, one as an object), or when another
+toggle hides them through a folder. And when you hide the toy, a clone can keep showing it.
 
 <details>
 <summary>Versions we tested with</summary>

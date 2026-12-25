@@ -22,6 +22,7 @@ public static partial class OCEcho
 
     internal static string MirrorSps(GameObject avatar)
     {
+        toyConstraints.Clear();
         Configure(ConfigFor(avatar));
         if (!Cfg.Sps) return null;
         var root = avatar.transform;
@@ -67,10 +68,14 @@ public static partial class OCEcho
         var switchedOn = new HashSet<string>(fx.animationClips.Distinct().SelectMany(c => AnimationUtility.GetCurveBindings(c)
             .Where(b => b.propertyName == "m_Enabled" && typeof(Renderer).IsAssignableFrom(b.type) && AnimationUtility.GetEditorCurve(c, b).keys.Any(k => k.value > 0.5f))).Select(b => b.path));
         bool OffForGood(SkinnedMeshRenderer r) => !r.enabled && !switchedOn.Contains(PathOf(root, r.transform));
+        var removed = new HashSet<Transform>(cloneCopies.Where(c => c.Key && !c.Value.copy && c.Value.path == PathOf(root, c.Key)
+            && puppet0 && !puppet0.Find(PuppetRelPath(c.Value.path, wearerArmature))).Select(c => c.Key));
         bool OnPlugChain(SkinnedMeshRenderer r) => movedPlugSkins.Contains(r) || r.bones.Any(bone => bone && !OnPuppet(bone) && plugBakes.Any(p => p.IsChildOf(bone)));
         var plugSkins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
             .Where(r => !InEcho(r.transform) && r.sharedMesh && !OnPuppet(r.transform) && !placedSkins.Contains(r) && !Hidden(r) && !leftOff.Contains(r.transform)
                 && (OnPlugChain(r) || OfPlug(r) && Toy(r) && !OffForGood(r))).ToArray();
+        var removedChain = new HashSet<SkinnedMeshRenderer>(plugSkins.Where(r => !movedPlugSkins.Contains(r) && OnPlugChain(r)
+            && r.bones.All(bone => !bone || OnPuppet(bone) || removed.Contains(bone) || !plugBakes.Any(p => p.IsChildOf(bone)))));
         var plugBones = new HashSet<Transform>(plugSkins.SelectMany(r => r.bones).Where(b => b));
         var puppetPlugSkins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
             .Where(r => !InEcho(r.transform) && r.sharedMesh && OnPuppet(r.transform) && !plugSkins.Contains(r) && !Hidden(r) && OfPlug(r)).ToArray();
@@ -279,16 +284,28 @@ public static partial class OCEcho
                 floatOn[id + "/Plug"].Add((PathOf(root, copySkin.transform), typeof(SkinnedMeshRenderer), "material._TPS_AnimatedToggle"));
                 inBodyPlugs++;
             }
-            bool Late(SkinnedMeshRenderer s) => added.Contains(s) || (plugSkins.Contains(s) ? !OnPlugChain(s) : !BonesOnPlug(s));
+            bool Late(SkinnedMeshRenderer s) => added.Contains(s) || (plugSkins.Contains(s) ? !OnPlugChain(s) || removedChain.Contains(s) && NoneIsLost(s) : !BonesOnPlug(s));
             bool SamePlug(SkinnedMeshRenderer a, SkinnedMeshRenderer b) => plugObjects.Any(p => On(a, p) && On(b, p));
             bool On(SkinnedMeshRenderer s, Transform p) => s.transform.IsChildOf(p) || plugMeshes.TryGetValue(p, out var its) && its.Contains(s.transform) || s.bones.Any(b => b && b.IsChildOf(p));
             var toys = plugSkins.Concat(puppetPlugSkins.Where(Toy)).Where(s => copies.TryGetValue(s.transform, out var c) && c && c.GetComponent<SkinnedMeshRenderer>()).ToArray();
+            var noneIsLost = new Dictionary<SkinnedMeshRenderer, bool>();
+            bool NoneIsLost(SkinnedMeshRenderer s)
+            {
+                if (noneIsLost.TryGetValue(s, out bool known)) return known;
+                var all = new List<SkinnedMeshRenderer> { s };
+                for (int i = 0; i < all.Count; i++) all.AddRange(toys.Concat(lostToys).Where(t => !all.Contains(t) && SamePlug(t, all[i])).ToArray());
+                bool none = !all.Any(t => lostToys.Contains(t) || drivenRenderers.Contains(PathOf(root, t.transform)) && !switchedOn.Contains(PathOf(root, t.transform)));
+                foreach (var t in all) noneIsLost[t] = none;
+                return none;
+            }
             bool ShowsMore(SkinnedMeshRenderer skin, Transform w) => Late(skin) && WithClothes(w)
                 || toys.Any(s => s != skin && !s.transform.IsChildOf(w) && SamePlug(s, skin) && (Late(s) || Late(skin)));
             bool ByObject(SkinnedMeshRenderer s) => !plugSkins.Contains(s) && s.gameObject.activeSelf && !drivenActive.Contains(PathOf(root, s.transform)) && copies[s.transform].childCount == 0
                 && copies[s.transform].GetComponents<Component>().All(c => c is Transform || c is SkinnedMeshRenderer);
+            bool ByItself(SkinnedMeshRenderer s) => id != LiveId && plugSkins.Contains(s) && removed.Contains(s.transform) && !OnPlugChain(s) && s.gameObject.activeSelf
+                && !drivenActive.Contains(PathOf(root, s.transform)) && switchedOn.Contains(PathOf(root, s.transform)) && NoneIsLost(s);
             string[] Rivals(SkinnedMeshRenderer skin, string key, Transform w) => !CanShow(skin) ? new string[0] : toys.Where(s => s != skin && !s.transform.IsChildOf(w) && SamePlug(s, skin) && CanShow(s))
-                .SelectMany(s => RivalKeys(key, skin.transform, s).Where(k => k.EndsWith(key.Substring(key.Length - 2), StringComparison.Ordinal) && (k.EndsWith("|o", StringComparison.Ordinal) ? AsObjects(skin, s, k) : ByObject(s)))).Distinct().ToArray();
+                .SelectMany(s => RivalKeys(key, skin.transform, s).Where(k => k.EndsWith(key.Substring(key.Length - 2), StringComparison.Ordinal) && (k.EndsWith("|o", StringComparison.Ordinal) ? AsObjects(skin, s, k) : ByObject(s) || ByItself(s)))).Distinct().ToArray();
             bool AsObjects(SkinnedMeshRenderer skin, SkinnedMeshRenderer other, string key) => root.Find(key.Substring(0, key.Length - 2)) is Transform at && at && !ShowsMore(other, at)
                 && !drivenRenderers.Contains(PathOf(root, skin.transform)) && !drivenRenderers.Contains(PathOf(root, other.transform));
             bool Followable(SkinnedMeshRenderer skin)
@@ -296,7 +313,7 @@ public static partial class OCEcho
                 var all = new List<SkinnedMeshRenderer> { skin };
                 for (int i = 0; i < all.Count; i++) all.AddRange(toys.Where(s => !all.Contains(s) && SamePlug(s, all[i]) && CanShow(s)).ToArray());
                 if (id == LiveId && lostToys.Any(lost => all.Any(s => SamePlug(lost, s)))) return false;
-                return all.All(s => id == LiveId ? ByObject(s) || plugSkins.Contains(s) : ByObject(s) && !InMenuFolder(s));
+                return all.All(s => id == LiveId ? ByObject(s) || plugSkins.Contains(s) : (ByObject(s) || ByItself(s)) && !InMenuFolder(s));
             }
             bool InMenuFolder(SkinnedMeshRenderer s)
             {
@@ -348,6 +365,7 @@ public static partial class OCEcho
                 {
                     var dup = (VRCConstraintBase)pair.Value.gameObject.AddComponent(c.GetType());
                     EditorUtility.CopySerialized(c, dup);
+                    toyConstraints.Add(dup.transform);
                     for (int i = 0; i < dup.Sources.Count; i++)
                     {
                         var s = dup.Sources[i];
@@ -689,6 +707,30 @@ public static partial class OCEcho
     }
 
     static readonly Dictionary<Transform, HashSet<Transform>> plugMeshes = new Dictionary<Transform, HashSet<Transform>>();
+
+    static readonly HashSet<Transform> toyConstraints = new HashSet<Transform>();
+
+    static readonly Dictionary<Transform, (string path, Transform copy)> cloneCopies = new Dictionary<Transform, (string, Transform)>();
+
+    internal static void RememberCloneCopies(GameObject avatar)
+    {
+        cloneCopies.Clear();
+        var config = ConfigFor(avatar);
+        if (config?.Sps != true) return;
+        Configure(config);
+        var root = avatar.transform;
+        var anchor = FindAnchor(root, Cfg.Ids[0]);
+        var puppet = anchor ? anchor.Find(Prefix(Cfg.Ids[0]) + "PuppetAnchor/Puppet") : null;
+        if (!puppet) return;
+        string armature = ArmatureNameOf(root);
+        foreach (var t in root.GetComponentsInChildren<Transform>(true))
+        {
+            if (t == root || t.IsChildOf(anchor)) continue;
+            string path = PathOf(root, t);
+            var copy = puppet.Find(PuppetRelPath(path, armature));
+            if (copy) cloneCopies[t] = (path, copy);
+        }
+    }
 
     internal static void RememberPlugMeshes(GameObject avatar)
     {

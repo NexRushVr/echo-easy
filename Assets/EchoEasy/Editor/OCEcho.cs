@@ -563,6 +563,7 @@ public static partial class OCEcho
         foreach (var clone in clones) clone.Hud = ForClone(clone.Id, () => BuildHud(animator, clone, hudAssets));
         foreach (var clone in clones) clone.Front = ForClone(clone.Id, () => BuildFrontHud(root, animator, clone, hudAssets));
         BuildFx(root, clones, assets, report);
+        ForgetUndo(assets + "/EchoFX.controller");
         var placed = root.GetComponentsInChildren<Transform>(true).Select(t => (t, position: t.localPosition, rotation: t.localRotation, scale: t.localScale)).ToArray();
         animator.Rebind();
         foreach (var (t, position, rotation, scale) in placed)
@@ -894,6 +895,12 @@ public static partial class OCEcho
             curled++;
         }
         return curled;
+    }
+
+    static void ForgetUndo(string controllerPath)
+    {
+        Undo.FlushUndoRecordObjects();
+        foreach (var part in AssetDatabase.LoadAllAssetsAtPath(controllerPath).Where(x => x)) Undo.ClearUndo(part);
     }
 
     static string CreateAssetFolder()
