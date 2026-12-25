@@ -22,6 +22,7 @@ public static partial class OCEcho
         public string SpsNote;
         public string OptimizerNote;
         public string[] NotCopied = new string[0];
+        public string[] SameName = new string[0];
         public EchoBudgetResult Budget;
         public EchoPlan Plan;
         public int PhysBonesEach;
@@ -105,6 +106,9 @@ public static partial class OCEcho
             var shown = (cfg.Ghost ? cfg.BodyObject : root).transform;
             e.NotCopied = shown.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled && r.GetComponent<MeshFilter>() && r.GetComponent<MeshFilter>().sharedMesh
                 && !InEchoObject(root.transform, r.transform) && !InPortalRig(r.transform, root.transform) && !(cfg.Sps && OnPlug(r.transform)) && !cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform))).Select(r => r.name).Distinct().ToArray();
+            e.SameName = shown.GetComponentsInChildren<SkinnedMeshRenderer>(cfg.EveryOutfit).Where(r => r.sharedMesh && !InEchoObject(root.transform, r.transform)
+                && !KeptOutOfUpload(r.transform, shown) && !cfg.HideObjects.Any(h => r.transform.IsChildOf(h.transform)))
+                .GroupBy(r => PathOf(shown, r.transform)).Where(g => g.Count() > 1).Select(g => g.First().name).Distinct().ToArray();
             var animator = root.GetComponent<Animator>();
             var channels = GetChannels(animator);
             e.Channels = channels.Length;
@@ -156,10 +160,12 @@ public static partial class OCEcho
         return armature;
     }
 
+    static readonly System.Text.RegularExpressions.Regex AnchorName = new System.Text.RegularExpressions.Regex("^Echo(Live|[0-9][0-9]|[A-Z])_Anchor$");
+
     internal static IEnumerable<Transform> EchoObjects(Transform root)
     {
         foreach (Transform child in root)
-            if (child.name == RigName || (child.name.StartsWith("Echo", StringComparison.Ordinal) && child.name.EndsWith("_Anchor", StringComparison.Ordinal)))
+            if (child.name == RigName || AnchorName.IsMatch(child.name))
                 yield return child;
         foreach (var t in root.GetComponentsInChildren<Transform>(true))
             if (t.name.StartsWith(HudGatePrefix, StringComparison.Ordinal)) yield return t;
@@ -172,8 +178,33 @@ public static partial class OCEcho
 
     internal static bool IsAdded(GameObject root) => root && EchoObjects(root.transform).Any();
 
+    static List<string> MeshesForClones(GameObject root, EchoEasySettings s, bool every)
+    {
+        var echo = EchoObjects(root.transform).ToArray();
+        return root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(r => r.sharedMesh && (every || r.enabled && r.gameObject.activeInHierarchy)
+                && !echo.Any(e => r.transform.IsChildOf(e)) && !KeptOutOfUpload(r.transform, root.transform) && !InPortalRig(r.transform, root.transform)
+                && !s.hideOnClones.Any(h => h && r.transform.IsChildOf(h.transform)))
+            .Select(r => PathOf(root.transform, r.transform)).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToList();
+    }
+
+    internal static string[] MeshesAddedSince(GameObject root, EchoEasySettings s)
+    {
+        var built = root && s ? s.Built() : null;
+        if (built == null || s.builtMeshes == null || s.builtMeshes.Count == 0 || !string.IsNullOrEmpty(built.cloneBody)) return new string[0];
+        return MeshesForClones(root, s, built.everyOutfit).Except(s.builtMeshes).ToArray();
+    }
+
+    internal const string StaleTag = "[OCEchoUpdate]";
+    internal static void WarnWhenStale(GameObject avatar)
+    {
+        if (ConfigFor(avatar) == null) { if (IsAdded(avatar)) Debug.LogWarning(StaleTag + " " + EchoEasyText.SettingsGone); return; }
+        var late = MeshesAddedSince(avatar, avatar.GetComponent<EchoEasySettings>());
+        if (late.Length > 0) Debug.LogWarning(StaleTag + " " + EchoEasyText.AddedLater(late));
+    }
+
     internal static string Add(GameObject root)
     {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw Failed(EchoEasyText.InPlayMode);
         var settings = root.GetComponent<EchoEasySettings>();
         if (!settings) throw Failed("add Echo Easy settings first");
         EndUndo();
@@ -212,6 +243,7 @@ public static partial class OCEcho
         foreach (var part in previousParts) if (part) UnityEngine.Object.DestroyImmediate(part);
         settings.builtVersion = EchoEasySettings.Version;
         settings.builtJson = JsonUtility.ToJson(settings.Current());
+        settings.builtMeshes = MeshesForClones(root, settings, true);
         settings.generatedFolder = report.ToString().Split('\n').Select(l => l.Trim())
             .Where(l => l.StartsWith("OCECHO_AUTHORED_OK", StringComparison.Ordinal))
             .Select(l => l.Substring(l.IndexOf("assets=", StringComparison.Ordinal) + 7)).FirstOrDefault() ?? "";
@@ -224,6 +256,7 @@ public static partial class OCEcho
 
     internal static int Remove(GameObject root)
     {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw Failed(EchoEasyText.InPlayMode);
         EndUndo();
         CheckRemovable(root);
         int removed = 0;
@@ -234,9 +267,29 @@ public static partial class OCEcho
         }
         var settings = root.GetComponent<EchoEasySettings>();
         foreach (var component in EchoComponents(root, settings).ToArray()) { UnityEngine.Object.DestroyImmediate(component); removed++; }
-        if (settings) { settings.builtVersion = 0; settings.builtJson = ""; settings.generatedFolder = ""; SaveSettings(settings); }
+        if (settings) { settings.builtVersion = 0; settings.builtJson = ""; settings.generatedFolder = ""; settings.builtMeshes = new List<string>(); SaveSettings(settings); }
         EditorSceneManager.MarkSceneDirty(root.scene);
         return removed;
+    }
+
+    internal const string PhoneTag = "[OCEchoPhone]";
+    internal static bool? PhoneBuildForTests;
+    internal static bool PhoneBuild => PhoneBuildForTests
+        ?? (EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android || EditorUserBuildSettings.activeBuildTarget == BuildTarget.iOS);
+
+    internal static void LeaveClonesOutOnPhones(GameObject avatar)
+    {
+        if (!PhoneBuild) return;
+        var settings = avatar ? avatar.GetComponent<EchoEasySettings>() : null;
+        if (!settings || ConfigFor(avatar) == null) return;
+        var parameters = AssetDatabase.LoadAssetAtPath<VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionParameters>(settings.generatedFolder + "/EchoParameters.asset");
+        int objects = 0;
+        foreach (var t in TopEchoObjects(avatar)) { UnityEngine.Object.DestroyImmediate(t.gameObject); objects++; }
+        foreach (var component in EchoComponents(avatar, settings).ToArray()) UnityEngine.Object.DestroyImmediate(component);
+        BuildConfigs[avatar.GetInstanceID()] = null;
+        if (parameters) AddToVrcFury(avatar, null, null, parameters);
+        Debug.Log($"{PhoneTag} {EchoEasyText.PhoneLeftOut} ({objects} objects taken out, {(parameters ? parameters.parameters.Length : 0)} parameters kept)");
+        if (!parameters) Debug.LogWarning($"{PhoneTag} {EchoEasyText.PhoneNoParameters}");
     }
 
     internal static bool NotInScene(GameObject root) => EditorUtility.IsPersistent(root) || EditorSceneManager.IsPreviewSceneObject(root);
@@ -341,6 +394,7 @@ public static partial class OCEcho
             if (needed && !stopped && !result.Lines.Any(l => l.StartsWith(prefix, StringComparison.Ordinal)))
             { result.Passed = false; result.Errors.Add("the " + what + " build step did not run"); }
         }
+        if (PhoneBuild && result.Lines.Any(l => l.StartsWith(PhoneTag, StringComparison.Ordinal))) return result;
         Need(true, "[OCEchoFace]", "face");
         Need(true, OutfitTag, "clothes");
         Need(true, OutfitToggleTag, "outfit switch");
@@ -363,6 +417,7 @@ public static partial class OCEcho
     {
         var settings = root.GetComponent<EchoEasySettings>();
         if (!settings) throw Failed("add Echo Easy settings first");
+        if (PhoneBuild) throw Failed(EchoEasyText.PhoneQuickCheck);
         var quick = new QuickResult { Key = MeasuredKey(root, settings) };
         var active = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
         string folder = QuickCheckFolder + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);

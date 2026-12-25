@@ -15,7 +15,9 @@ public sealed class EchoEasySettingsReader : IVRCSDKPreprocessAvatarCallback
     public bool OnPreprocessAvatar(GameObject avatarGameObject)
     {
         OCEcho.RememberBuildConfig(avatarGameObject);
+        OCEcho.LeaveClonesOutOnPhones(avatarGameObject);
         OCEcho.RememberOutfits(avatarGameObject);
+        OCEcho.WarnWhenStale(avatarGameObject);
         if (OCEcho.ConfigFor(avatarGameObject)?.FromTool == true) EchoEasyAbout.SkipOptimizers(avatarGameObject);
         return true;
     }

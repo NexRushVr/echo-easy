@@ -596,8 +596,8 @@ public static partial class OCEcho
             + (report.Length > 0 ? "\n" + report : "");
         int puppets = PuppetIds.Count();
         LastSpsBuild = new SpsBuildStats { Puppets = puppets, Constraints = constraintsAdded, Senders = sendersKept, PhysBones = physAdded };
-        if (contacts > 256) throw Failed(line + " -> over the 256-contact cap");
-        if (constraints > 2000) throw Failed(line + " -> over the 2,000-constraint cap");
+        if (contacts > 256) throw Failed($"too many contacts for VRChat: {contacts} of 256 with SPS on the clones. Untick SPS pieces the clones do not need or use fewer clones, then press Update clones. " + line);
+        if (constraints > 2000) throw Failed($"too many constraints for VRChat: {constraints:N0} of 2,000 with SPS on the clones. Use a shorter loop or fewer clones, then press Update clones. " + line);
         return line;
     }
 

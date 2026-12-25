@@ -99,6 +99,7 @@ public sealed class EchoEasySettings : MonoBehaviour, IEditorOnly
     [HideInInspector] public string generatedFolder = "";
     [HideInInspector] public int builtVersion;
     [HideInInspector] public string builtJson = "";
+    [HideInInspector] public List<string> builtMeshes = new List<string>();
 
     [Serializable]
     public sealed class Choices

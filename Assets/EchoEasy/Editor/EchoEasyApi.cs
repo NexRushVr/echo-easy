@@ -32,6 +32,7 @@ public static class EchoEasyApi
         if (e.SpsNote != null) report.lines.Add(e.SpsNote);
         if (e.OptimizerNote != null) report.lines.Add(e.OptimizerNote);
         if (e.NotCopied.Length > 0) report.lines.Add(EchoEasyText.NotCopied(e.NotCopied));
+        if (e.SameName.Length > 0) report.lines.Add(EchoEasyText.SameName(e.SameName));
         var problems = OCEcho.FitProblems(e);
         report.errors.AddRange(problems);
         report.ok = problems.Count == 0;

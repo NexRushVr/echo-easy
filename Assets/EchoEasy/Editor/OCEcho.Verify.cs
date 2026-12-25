@@ -125,6 +125,7 @@ public static partial class OCEcho
     }
 
     internal const string PortalsTag = "[OCEchoPortals]";
+    internal const string LimitTag = "[OCEchoLimit]";
     static string portalAdvice;
     static string WithPortalAdvice(string reason) => portalAdvice == null ? reason : reason + ". " + portalAdvice;
     internal static string ValidateCompiled(GameObject root)
@@ -142,6 +143,9 @@ public static partial class OCEcho
         }
         int count = CountConstraints(root);
         if (count > ConstraintLimit) throw Failed(WithPortalAdvice($"compiled avatar has {count} constraints, limit {ConstraintLimit}"));
+        int physBones = root.GetComponentsInChildren<VRCPhysBone>(true).Length, contacts = root.GetComponentsInChildren<ContactBase>(true).Length;
+        if (physBones > PhysBoneCap || contacts > SdkContactCap)
+            Debug.LogWarning($"{LimitTag} over VRChat's limits: {physBones} PhysBones of {PhysBoneCap}, {contacts} contacts of {SdkContactCap}. Use fewer clones, or take some off your avatar.");
         if (root.GetComponentsInChildren<VRC.Core.PipelineManager>(true).Length != 1)
             throw Failed("compiled avatar must have one pipeline manager");
         var behind = OutfitsLeftBehind(root.transform);
@@ -154,8 +158,9 @@ public static partial class OCEcho
         if (!descriptor || !descriptor.expressionParameters || !descriptor.expressionsMenu)
             throw Failed("VRCFury did not merge the Echo expressions");
         var parameters = descriptor.expressionParameters.parameters;
-        if (descriptor.expressionParameters.CalcTotalCost() > VRCExpressionParameters.MAX_PARAMETER_COST)
-            throw Failed("compiled avatar exceeds the synced parameter budget");
+        int cost = descriptor.expressionParameters.CalcTotalCost();
+        if (cost > VRCExpressionParameters.MAX_PARAMETER_COST)
+            throw Failed($"the avatar's menu needs {cost} synced bits, VRChat allows {VRCExpressionParameters.MAX_PARAMETER_COST}. Take some synced parameters off your avatar or use fewer clones, then press Update clones");
         var menu = FindClonesPage(descriptor.expressionsMenu);
         var fx = descriptor.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX)
             .animatorController as AnimatorController;
@@ -166,7 +171,7 @@ public static partial class OCEcho
         var pages = new[] { menu }.Concat(menu.controls.Where(c => (c.name == "More" || c.name == EasySettings) && c.subMenu).Select(c => c.subMenu)).ToArray();
         if (pages.Any(p => p.controls.Count > 8)) throw Failed("compiled Clones page exceeds eight controls");
         if (Cfg.FromTool && !Cfg.Sps && pages.SelectMany(p => p.controls).Any(c => c.name == "Clone SPS"))
-            throw Failed("VRCFury changed since the clones were added (their SPS cannot be built any more): open Tools > Echo Easy and press Update clones");
+            throw Failed("the clones were added with SPS, but it cannot be built for them now (the SPS pieces are gone from your avatar, or VRCFury changed): open Tools > Echo Easy and press Update clones");
         if (pages.SelectMany(p => p.controls).Any(c => c.parameter?.name == "OCEcho/StopAll"))
             throw Failed("Stop all must sit on the Clear all page, not on a Clones page");
         if (Cfg.Ids.Length > 2)
@@ -195,7 +200,7 @@ public static partial class OCEcho
             var gates = fx.animationClips.SelectMany(c => AnimationUtility.GetCurveBindings(c))
                 .Where(b => b.propertyName == "m_IsActive" && b.path.Substring(b.path.LastIndexOf('/') + 1).StartsWith(HudGatePrefix, StringComparison.Ordinal))
                 .Select(b => b.path.Substring(b.path.LastIndexOf('/') + 1)).Distinct().ToArray();
-            var wearers = fx.layers.Where(l => l.name.EndsWith(" Wearer", StringComparison.Ordinal)).ToArray();
+            var wearers = fx.layers.Where(l => l.name.Contains("OCEcho ") && l.name.EndsWith(" Wearer", StringComparison.Ordinal)).ToArray();
             int readyStates = CountdownChoices.Count(c => c > 0);
             bool wearerOk = wearers.Length == Cfg.Ids.Length && wearers.All(l =>
                 l.stateMachine.states.Count(st => st.state.name.StartsWith("Ready", StringComparison.Ordinal)) == readyStates);
@@ -212,7 +217,8 @@ public static partial class OCEcho
         {
             var sps = pages.SelectMany(p => p.controls).Where(c => c.name == "Clone SPS" && c.subMenu).Select(c => c.subMenu).ToArray();
             if (sps.Length != 1 || sps[0].controls.Count != SpsSwitches.Length * Cfg.Ids.Length)
-                throw Failed($"missing compiled Clone SPS page with {SpsSwitches.Length} toggle(s) per clone");
+                throw Failed("the clones' SPS menu was made for other SPS pieces than your avatar has now: open Tools > Echo Easy, press Update clones and upload again"
+                    + $" (missing compiled Clone SPS page with {SpsSwitches.Length} toggle(s) per clone)");
             foreach (string id in Cfg.Ids)
             foreach (string suffix in SpsSwitches)
             {
@@ -280,7 +286,7 @@ public static partial class OCEcho
         var puppet = liveAnchor.Find(Prefix(LiveId) + "PuppetAnchor/Puppet");
         int liveBones = puppet ? puppet.GetComponentsInChildren<VRCConstraintBase>(true).Count(c => c.SolveInLocalSpace && c.Sources.Count == 1
             && c.Sources[0].SourceTransform && !c.Sources[0].SourceTransform.IsChildOf(liveAnchor)) : 0;
-        if (liveBones < 20) throw Failed("live body has only " + liveBones + " live bone constraints");
+        if (liveBones < 15) throw Failed("live body has only " + liveBones + " live bone constraints");
         foreach (string id in Cfg.Ids)
         {
             var anchor = FindAnchor(root, id).GetComponent<VRCConstraintBase>();

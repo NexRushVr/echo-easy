@@ -25,9 +25,10 @@ public sealed class EchoEasyWindow : EditorWindow
     OCEcho.Estimate cachedEstimate;
     List<(string path, int plugs, int sockets)> cachedPieces;
     List<string> cachedFolders;
+    string[] cachedLate;
     GameObject cachedFor;
 
-    void Invalidate() { cachedEstimate = null; cachedPieces = null; cachedFolders = null; }
+    void Invalidate() { cachedEstimate = null; cachedPieces = null; cachedFolders = null; cachedLate = null; }
     void OnFocus() => Invalidate();
     void OnHierarchyChange() => Invalidate();
     void OnProjectChange() => Invalidate();
@@ -170,10 +171,12 @@ public sealed class EchoEasyWindow : EditorWindow
 
         if (e.OptimizerNote != null) EditorGUILayout.HelpBox(e.OptimizerNote, MessageType.Info);
         if (e.NotCopied.Length > 0) EditorGUILayout.HelpBox(T.NotCopied(e.NotCopied), MessageType.Info);
+        if (e.SameName.Length > 0) EditorGUILayout.HelpBox(T.SameName(e.SameName), MessageType.Warning);
         if (e.BuiltTotal > OCEcho.SdkConstraintCap)
             EditorGUILayout.HelpBox("Too many constraints for VRChat. Press a goal button, make the loop shorter, lower the poses per second, or use fewer clones.", MessageType.Error);
         else if (e.Exact && e.ContactsNow + e.BuildContacts > OCEcho.SdkContactCap)
             EditorGUILayout.HelpBox("Too many contacts for VRChat. Untick SPS pieces the clones do not need, or use fewer clones.", MessageType.Error);
+        if (physBones > OCEcho.PhysBoneCap) EditorGUILayout.HelpBox(T.TooManyPhysBones(physBones, e.PhysBonesEach), MessageType.Error);
     }
 
     static void Bar(string label, float fill)
@@ -398,6 +401,10 @@ public sealed class EchoEasyWindow : EditorWindow
     {
         bool added = OCEcho.IsAdded(root);
         EditorGUILayout.LabelField(added ? "Status: clones are on this avatar." : "Status: not added yet.", EditorStyles.boldLabel);
+        if (OCEcho.PhoneBuild) EditorGUILayout.HelpBox(T.PhoneWindow, MessageType.Info);
+        if (added && s.builtVersion <= 0) EditorGUILayout.HelpBox(T.SettingsGone, MessageType.Warning);
+        var late = cachedLate ?? (cachedLate = added ? OCEcho.MeshesAddedSince(root, s) : new string[0]);
+        if (late.Length > 0) EditorGUILayout.HelpBox(T.AddedLater(late), MessageType.Warning);
         if (added && s.ChangedSinceAdd)
             EditorGUILayout.HelpBox("You changed settings since you added the clones. Press Update so the upload uses them.", MessageType.Warning);
         else if (added && s.BuiltBeforeEveryOutfit && s.everyOutfit)
@@ -415,7 +422,7 @@ public sealed class EchoEasyWindow : EditorWindow
                         if (!report.ok) throw new InvalidOperationException(string.Join("\n", report.errors));
                         return "Added. Next: press Test build, then upload as usual.";
                     });
-            using (new EditorGUI.DisabledScope(e.Error != null))
+            using (new EditorGUI.DisabledScope(e.Error != null || OCEcho.PhoneBuild))
                 if (GUILayout.Button(T.Quick, GUILayout.Height(32), GUILayout.Width(110)))
                     Run(() =>
                     {
@@ -453,8 +460,9 @@ public sealed class EchoEasyWindow : EditorWindow
         foreach (var error in lastTest.errors.Distinct().Take(8)) EditorGUILayout.HelpBox(error, MessageType.Error);
         foreach (string left in lastTest.lines.Select(OCEcho.LeftOffWarning).Where(w => w != null).Take(4))
             EditorGUILayout.HelpBox("Some clothes are left off the clones (and off you while you swap) because they can't follow them " + left, MessageType.Warning);
-        foreach (string line in lastTest.lines.Where(l => l.StartsWith(OCEcho.PortalsTag, System.StringComparison.Ordinal)).Distinct().Take(2))
-            EditorGUILayout.HelpBox(line.Substring(OCEcho.PortalsTag.Length).Trim(), MessageType.Warning);
+        foreach (string tag in new[] { OCEcho.PortalsTag, OCEcho.StaleTag, OCEcho.LimitTag })
+            foreach (string line in lastTest.lines.Where(l => l.StartsWith(tag, System.StringComparison.Ordinal)).Distinct().Take(2))
+                EditorGUILayout.HelpBox(line.Substring(tag.Length).Trim(), MessageType.Warning);
         foreach (var line in lastTest.lines.Take(40)) EditorGUILayout.LabelField(line, EditorStyles.wordWrappedMiniLabel);
         EditorGUILayout.LabelField("Report (for tools and agents): " + EchoEasyReport.Folder, EditorStyles.miniLabel);
     }

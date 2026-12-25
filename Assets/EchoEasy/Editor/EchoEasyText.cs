@@ -63,6 +63,19 @@ internal static class EchoEasyText
     public static string NotCopied(string[] names) => "Not on the clones: " + string.Join(", ", System.Linq.Enumerable.Take(names, 6)) + (names.Length > 6 ? $" and {names.Length - 6} more" : "")
         + ". Echo copies skinned meshes only; plain mesh props stay on you.";
 
+    public static string TooManyPhysBones(int count, int each) => $"Too many PhysBones for VRChat: {count} of {OCEcho.PhysBoneCap}. Each clone gets a copy of your avatar's {each}, and so does the body you swap into. "
+        + "Use fewer clones, turn Swap off, or remove PhysBones your avatar does not need.";
+    static string Some(string[] names) => string.Join(", ", System.Linq.Enumerable.Take(names, 6)) + (names.Length > 6 ? $" and {names.Length - 6} more" : "");
+    public static string SameName(string[] names) => "Two meshes have the same name in the same place: " + Some(names) + ". The clones show only the first one. Rename one of them, then press Update clones.";
+    public static string AddedLater(string[] names) => "Added to your avatar after the clones: " + Some(names) + ". The clones do not wear " + (names.Length == 1 ? "it" : "them") + " yet: press Update clones.";
+    public const string SettingsGone = "This avatar has clones, but its Echo Easy settings were reset or replaced, so an upload would leave the clones unfinished. Press Add or Update in Tools > Echo Easy to make them again, or Remove to take them off.";
+    public const string InPlayMode = "Leave play mode first: Unity does not keep what is added or removed while it plays.";
+
+    public const string PhoneLeftOut = "This upload is for phones and Quest: it goes without the clones. Friends on PC still see them, as soon as you upload the PC version too.";
+    public const string PhoneWindow = "This project is set to Android or iOS. Clones are PC only: uploads for phones and Quest leave them out by themselves. Add and Update still work here and count for the PC version.";
+    public const string PhoneQuickCheck = "Quick check measures the PC upload. Switch the project to Windows first (VRChat SDK panel or File > Build Settings), then press it again.";
+    public const string PhoneNoParameters = "The clones' parameters were not found, so menu switches can act differently between the PC and the phone version of this avatar. Press Update clones, then upload both versions again.";
+
     public const string NotInScene = "This is the prefab, not the avatar in your scene. Close the prefab (the arrow at the top left of the Hierarchy) and pick the avatar in your scene.";
     public const string InPrefab = "The clones were saved into this avatar's prefab, so Unity will not let them be changed here. Right-click the top object of the avatar in the Hierarchy, choose Prefab > Unpack Completely, then try again.";
 

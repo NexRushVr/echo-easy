@@ -197,19 +197,24 @@ public static partial class OCEcho
         }
         if (Cfg.EasyMenu) MakeEasyMenu(submenu, expression, folder, clones);
 
-        Type api = EchoVfType("com.vrcfury.api.FuryComponents");
-        object full = api.GetMethod("CreateFullController").Invoke(null, new object[] { root });
-        var fullType = full.GetType();
-        fullType.GetMethod("AddController").Invoke(full, new object[] { controller, VRCAvatarDescriptor.AnimLayerType.FX });
-        fullType.GetMethod("AddMenu").Invoke(full, new object[] { menu, Cfg.MenuPath ?? "" });
-        fullType.GetMethod("AddParams").Invoke(full, new object[] { expression });
-        foreach (var param in expression.parameters) fullType.GetMethod("AddGlobalParam").Invoke(full, new object[] { param.name });
+        AddToVrcFury(root, controller, menu, expression);
         foreach (var component in root.GetComponents<MonoBehaviour>())
             if (component && component.GetType().FullName == "VF.Model.VRCFury") EditorUtility.SetDirty(component);
         EditorUtility.SetDirty(controller);
         EditorUtility.SetDirty(submenu);
         report.AppendLine($"OCECHO_FX {controllerPath} menu={(string.IsNullOrEmpty(Cfg.MenuPath) ? "" : Cfg.MenuPath + "/")}Clones clones={clones.Length} syncedBits={(synced ? 2 * clones.Length : 0)}"
             + $" localOnly={Cfg.LocalOnly} writeDefaults=off hudShader={HudShader}");
+    }
+
+    static void AddToVrcFury(GameObject root, AnimatorController controller, VRCExpressionsMenu menu, VRCExpressionParameters expression)
+    {
+        Type api = EchoVfType("com.vrcfury.api.FuryComponents");
+        object full = api.GetMethod("CreateFullController").Invoke(null, new object[] { root });
+        var fullType = full.GetType();
+        if (controller) fullType.GetMethod("AddController").Invoke(full, new object[] { controller, VRCAvatarDescriptor.AnimLayerType.FX });
+        if (menu) fullType.GetMethod("AddMenu").Invoke(full, new object[] { menu, Cfg.MenuPath ?? "" });
+        fullType.GetMethod("AddParams").Invoke(full, new object[] { expression });
+        foreach (var param in expression.parameters) fullType.GetMethod("AddGlobalParam").Invoke(full, new object[] { param.name });
     }
 
     const string StopAll = "OCEcho/StopAll";
@@ -361,16 +366,18 @@ public static partial class OCEcho
             Transition(ready, recording, true, (Local, true), (menu, true));
         }
         var playing = State(command, "Play", hud[HudPhase.Playing]);
+        var recorded = ShortTake ? State(command, "Recorded", hud[HudPhase.Idle]) : null;
         command.defaultState = idle;
         Drive(idle, true, (rec, false), (play, false));
         Drive(recording, true, (rec, true), (play, false));
         Drive(playing, true, (play, true), (rec, false));
-        foreach (var state in readies.Concat(new[] { recording, playing }))
+        foreach (var state in readies.Concat(new[] { recording, recorded, playing }).Where(x => x))
         {
             Transition(state, idle, false, (menu, false));
             Transition(state, idle, false, (Local, false));
         }
-        Transition(recording, playing, false, (Local, true), (menu, true), (latch, true));
+        if (recorded) Transition(recording, recorded, true, (Local, true), (menu, true));
+        Transition(recorded ? recorded : recording, playing, false, (Local, true), (menu, true), (latch, true));
 
         var view = AddLayer(controller, "OCEcho " + clone.Id + " Capture");
         var rest = State(view, "Idle", SaveClip(folder, ViewClip(root, clone, "Idle", false, false)));

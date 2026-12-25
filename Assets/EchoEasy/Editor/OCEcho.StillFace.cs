@@ -92,18 +92,20 @@ public static partial class OCEcho
             }
             if (copy.File) { EditorUtility.SetDirty(copy.File); AssetDatabase.SaveAssetIfDirty(copy.File); }
             if (visemes) { copy.Used.Add("Viseme"); if (fx.parameters.Any(p => p.name == "VisemesEnable")) copy.Used.Add("VisemesEnable"); }
+            var all = fx.parameters.ToList();
             foreach (string name in copy.Used)
             {
-                var source = fx.parameters.FirstOrDefault(p => p.name == name);
-                if (source == null) { fx.AddParameter(name, BuiltinType(name)); source = fx.parameters.First(p => p.name == name); }
+                var source = all.FirstOrDefault(p => p.name == name);
+                if (source == null) { source = new AnimatorControllerParameter { name = name, type = BuiltinType(name) }; all.Add(source); }
                 if (MirroredInts.ContainsKey(name) || MirroredBools.Contains(name)) mirrored.Add(name);
                 string frozen = StillParam(id, name);
-                if (fx.parameters.Any(p => p.name == frozen)) continue;
-                fx.AddParameter(new AnimatorControllerParameter
+                if (all.Any(p => p.name == frozen)) continue;
+                all.Add(new AnimatorControllerParameter
                 {
                     name = frozen, type = source.type, defaultBool = source.defaultBool, defaultFloat = source.defaultFloat, defaultInt = source.defaultInt
                 });
             }
+            fx.parameters = all.ToArray();
             fx.layers = fx.layers.Concat(added).ToArray();
             AddSnapshotDrivers(fx, id, copy.Used.Where(n => !copy.Animated.Contains(n)));
             layersAdded += added.Count;

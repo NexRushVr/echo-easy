@@ -198,6 +198,8 @@ public static partial class OCEcho
     internal static string AssetRoot => Cfg.AssetRoot;
     internal static int Slots => Cfg.Kind == EchoKind.Still ? 1 : Cfg.Slots;
     internal static float TakeSeconds => (float)Slots / SamplesPerSecond;
+    internal const float SyncSeconds = 1.2f;
+    internal static bool ShortTake => TakeSeconds < SyncSeconds;
     internal static float SeamSeconds
     {
         get
@@ -353,16 +355,18 @@ public static partial class OCEcho
     static List<(string path, bool plug, bool baked)> AllSpsPieces(GameObject root)
     {
         var pieces = new List<(string path, bool plug, bool baked)>();
+        var echo = EchoObjects(root.transform).ToArray();
+        bool Counts(Transform t) => !echo.Any(e => t.IsChildOf(e)) && !KeptOutOfUpload(t, root.transform);
         foreach (var c in root.GetComponentsInChildren<MonoBehaviour>(true))
         {
-            if (!c || InEchoObject(root.transform, c.transform)) continue;
+            if (!c) continue;
             string type = c.GetType().FullName;
             bool plug = type == "VF.Component.VRCFuryHapticPlug" || c.GetType().Name == "VRCFuryHapticPlug";
             bool socket = type == "VF.Component.VRCFuryHapticSocket" || c.GetType().Name == "VRCFuryHapticSocket";
-            if (plug || socket) pieces.Add((PathOf(root.transform, c.transform), plug, false));
+            if ((plug || socket) && Counts(c.transform)) pieces.Add((PathOf(root.transform, c.transform), plug, false));
         }
         foreach (var t in root.GetComponentsInChildren<Transform>(true))
-            if (IsSpsBake(t) && t.parent && !InEchoObject(root.transform, t))
+            if (IsSpsBake(t) && t.parent && Counts(t))
                 pieces.Add((PathOf(root.transform, t.parent), IsPlugBake(t), true));
         return pieces;
     }
