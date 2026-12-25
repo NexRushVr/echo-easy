@@ -32,6 +32,20 @@ No paid add-ons, no server, no account. If you can upload an avatar, you can do 
   switched off: turn them on per clone in the game menu, or tick *Clones start with SPS on* before you add the clones. With
   SPS 3 (newer VRCFury, tested 1.1544) the clones are added without them, and the window says so.
 
+### New in the 0.2.7 beta
+
+These are in the pre-release on the [Releases](../../releases) page, not in 0.2.6. Tested in Unity, not yet in VRChat. The new tricks and looks are off until you turn them on.
+
+- **Make my clones:** one button measures your avatar, sets what fits, adds the clones and runs a test build. Five ready-made setups: *Decoy*,
+  *Group photo*, *Tiny crowd*, *Giant me* and *Dance loop*. *Make a test copy* gives you a copy that uploads as a new avatar.
+- **Tricks in the game menu:** *Pocket* (hide a clone, put it down somewhere else), *Vanish* (you are gone for up to 8 seconds, the clone stays), *Hop* and
+  *Reveal* (clones take turns, or appear one by one), *Freeze*, *Half speed* and *Backwards*, and heads that look at you or at a spot.
+- **Looks:** a speech bubble that changes when people come closer; clones that pop up, grow or drop in; clones that slowly grow, turn or creep.
+- **New kinds:** a *Shadow* that does what you did a few seconds ago, a *Pose reel* of four poses, and frozen clones next to looping ones.
+- **Lighter:** clones that are not placed sleep: their hair physics and playback rest until you record one. There is no switch for it; you get it
+  when you press *Update clones*.
+- **When something stops:** the window says in words what stopped an upload, and *Copy for support* makes a text you can post.
+
 ## Requirements
 
 - A PC VRChat avatar with a humanoid rig, in a Unity project you can already upload from (Unity 2022.3).
@@ -138,7 +152,9 @@ socket sit on the same object, press **Update clones** once first. 0.2.6 is test
   *Update clones*. On 0.2.6, rename it first.
 
 **Not fixed yet, also in the beta:** with two versions of a toy in two folders, both off in Unity when you add the clones, and a separate toggle that
-hides the main mesh, a clone can show only a small part of the toy. Switch one of the two folders on in Unity and press **Update clones**.
+hides the main mesh, a clone can show only a small part of the toy. In Unity, switch on the folder of the
+version that has the hide toggle, leave the other one off, and press **Update clones**. Then press Play and check that the toy is still off on
+your own avatar at the start.
 
 <details>
 <summary>Versions we tested with</summary>
@@ -146,7 +162,7 @@ hides the main mesh, a clone can show only a small part of the toy. Switch one o
 VRCFury 1.1437, 1.1544 and 1.1563 (1.1426 with older Echo Easy versions) · Modular Avatar 1.18.7, 1.19.5 and 1.20.1 · AAO 1.9.26 · Poiyomi Pro 11.0.42 ·
 lilToon 2.3.4 and 2.4.1 · lilycalInventory 1.5.2 · Avatar Menu Creator for MA 1.39.0 · Meshia 3.3.1 · lilNDMFMeshSimplifier 0.3.0 · TexTransTool 1.0.2 ·
 Avatar Compressor 0.9.0 · Floor Adjuster 1.1.2 · GoGo Loco 1.8.6 · Avatar Limb Scaling 1.2.0 · VRCFT templates 7.0.5 ·
-Echo Portals 0.2.6 to 0.2.14
+Echo Portals 0.2.6 to 0.2.15
 
 </details>
 
