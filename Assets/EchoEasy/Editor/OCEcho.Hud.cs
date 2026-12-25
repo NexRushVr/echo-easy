@@ -185,19 +185,19 @@ public static partial class OCEcho
         bool ready = phase == HudPhase.Ready;
         bool record = phase == HudPhase.Record;
         bool timed = ready || record;
-        float length = ready ? readySeconds : record ? TakeSeconds : PrimeSeconds;
+        float length = ready ? readySeconds : record ? (ShortTake ? SyncSeconds : TakeSeconds) : PrimeSeconds;
         float seamStart = TakeSeconds - SeamSeconds;
         SetActive(root, clip, hud.Root, phase != HudPhase.Idle, length);
         SetActive(root, clip, hud.Backing, timed, length);
-        SetActive(root, clip, hud.Zone, record, length);
+        SetActive(root, clip, hud.Zone, record && !ShortTake, length);
         SetActive(root, clip, hud.Tick, timed, length);
         SetActive(root, clip, hud.Ready, ready, length);
         SetActive(root, clip, hud.Green, phase == HudPhase.Playing, length);
-        if (record && seamStart >= length - 0.0001f)
+        if (record && (ShortTake || seamStart >= length - 0.0001f))
         {
             SetActive(root, clip, hud.Record, true, length);
             SetActive(root, clip, hud.Seam, false, length);
-            Drain(root, clip, hud.Record, length);
+            DrainRecord(root, clip, hud.Record, length);
         }
         else if (record)
         {

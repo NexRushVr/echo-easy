@@ -39,6 +39,8 @@ public static partial class OCEcho
         public bool FromTool;
         public string BodyScene, BodyRoot;
         public EchoKind Kind;
+        public string[] FrozenIds = new string[0];
+        public EchoConfig AsStill() { var c = (EchoConfig)MemberwiseClone(); c.Kind = EchoKind.Still; c.SmoothToggle = false; c.Speeds = false; c.FrozenIds = new string[0]; return c; }
         public EchoHands Hands;
         public string[] SkipBones = new string[0];
         public bool Toes;
@@ -53,8 +55,21 @@ public static partial class OCEcho
         public bool Ghost => FromTool && ForeignBody;
         public bool EveryOutfit;
         public bool StopOnLeftOff;
+        public bool Pocket;
+        public bool Speeds;
+        public bool Vanish;
+        public bool Hop;
+        public bool Tricks => Pocket || Speeds || Vanish || Hop;
+        public bool CanHide => Pocket || Hop;
         public float Size = 1f;
         public bool Sized => !Mathf.Approximately(Size, 1f);
+        public EchoEasySettings.Arrival Arrival;
+        public EchoEasySettings.SlowChange Slow;
+        public float ShadowSide = EchoEasySettings.DefaultSide;
+        public bool Heads;
+        public float ReelHold = EchoEasySettings.DefaultHold;
+        public bool Bubble;
+        public string[] BubbleLines;
     }
 
     internal const string ForeignArmatureName = "EchoArmature";
@@ -86,7 +101,8 @@ public static partial class OCEcho
         var s = (live ? null : settings.Built()) ?? settings.Current();
         int clones = Mathf.Clamp(s.clones, 1, 10);
         var ids = Enumerable.Range(1, clones).Select(i => i.ToString("D2")).ToArray();
-        var swap = ids.Select((_, i) => EchoEasySettings.SwapFor(s, i)).ToArray();
+        bool shadow = s.kind == EchoEasySettings.CloneKind.Shadow;
+        var swap = ids.Select((_, i) => !shadow && EchoEasySettings.SwapFor(s, i)).ToArray();
         string name = root.name.Replace("(Clone)", "").Trim();
         var skip = (s.spsSkip ?? new List<string>()).ToArray();
         var kept = SpsPieceCounts(root).Where(piece => !skip.Contains(piece.path)).ToArray();
@@ -94,16 +110,19 @@ public static partial class OCEcho
         return new EchoConfig
         {
             Root = name, AssetRoot = assetRootOverride ?? ToolAssetRoot + "/" + SafeFolderName(name), Label = "echoeasy-tool",
-            Ids = ids, Slots = Mathf.Max(2, s.poses), Rate = Mathf.Max(1, s.posesPerSecond), LocalOnly = false,
+            Ids = ids, Slots = s.kind == EchoEasySettings.CloneKind.Reel ? ReelPoses : Mathf.Max(shadow ? ShadowMinPoses : 2, s.poses), Rate = Mathf.Max(1, s.posesPerSecond), LocalOnly = false,
             ConstraintLimit = SdkConstraintCap, Sps = sps, SpsSkip = skip, SpsPlug = kept.Any(k => k.plugs > 0), SpsSockets = kept.Any(k => k.sockets > 0),
             Swap = swap.Any(x => x), SwapClones = swap,
             EasyMenu = true, SpsDefaultOn = s.clonesStartWithSps, MenuPath = s.menuFolder ?? "",
             HideNames = new string[0], HideObjects = settings.hideOnClones.Where(x => x).ToArray(), FromTool = true,
-            Kind = (EchoKind)(int)s.kind, Hands = (EchoHands)(int)s.hands, SkipBones = (s.skipBones ?? new List<string>()).ToArray(),
+            Kind = (EchoKind)(int)s.kind, FrozenIds = ids.Skip(clones - EchoEasySettings.StillAmong(s.kind, clones, s.stillClones)).ToArray(), Hands = (EchoHands)(int)s.hands, SkipBones = (s.skipBones ?? new List<string>()).ToArray(),
             Toes = s.toes, SmoothToggle = s.smoothCurve && s.kind == EchoEasySettings.CloneKind.Loop, SeamOverride = s.loopBlendSeconds,
             BodyObject = string.IsNullOrEmpty(s.cloneBody) ? null : settings.cloneBody, BodyName = s.cloneBody, SpsFromBody = s.spsFromStandIn,
             StartPoseSeam = settings.dataVersion >= EchoEasySettings.DataVersion,
-            EveryOutfit = s.everyOutfit, StopOnLeftOff = settings.stopIfClonesCantWear, Size = EchoEasySettings.ClampSize(s.cloneSize)
+            EveryOutfit = s.everyOutfit, StopOnLeftOff = settings.stopIfClonesCantWear, Size = shadow ? 1f : EchoEasySettings.ClampSize(s.cloneSize),
+            Arrival = s.arrival, Slow = s.slowChange, ShadowSide = s.shadowSide, Heads = s.headsTurn, ReelHold = s.reelHoldSeconds,
+            Bubble = s.bubble, BubbleLines = new[] { s.bubbleFar, s.bubbleMiddle, s.bubbleNear },
+            Pocket = s.pocket && !shadow, Vanish = s.decoy && !shadow, Hop = s.hop && clones > 1 && !shadow, Speeds = s.speeds && s.kind == EchoEasySettings.CloneKind.Loop
         };
     }
 
@@ -173,9 +192,9 @@ public static partial class OCEcho
                 throw Failed($"{Slots} poses need {Banks.Length} relay groups; at most 15 fit (fewer poses or fewer poses per second)");
             if (Cfg.SmoothToggle)
             {
-                if (Banks.Length != 1) throw Failed("the smooth curve only works for loops of 15 poses or fewer: turn off Smooth curve, or make the loop shorter");
-                BankStarts = new[] { 0, 0 };
-                Banks = new[] { Banks[0], Banks[0].ToArray() };
+                if (Slots > EchoGoals.SmoothLimit) throw Failed($"the smooth curve fits loops of up to {EchoGoals.SmoothLimit} poses, this one has {Slots}: turn off Smooth curve, or make the loop shorter");
+                BankStarts = BankStarts.Concat(BankStarts).ToArray();
+                Banks = Banks.Concat(Banks.Select(b => b.ToArray())).ToArray();
             }
             return;
         }
@@ -195,13 +214,27 @@ public static partial class OCEcho
         }
     }
 
+    internal static bool IsStill(string id) => Cfg.Kind == EchoKind.Still || Array.IndexOf(Cfg.FrozenIds, id) >= 0;
+    static T ForClone<T>(string id, Func<T> run)
+    {
+        if (Array.IndexOf(Cfg.FrozenIds, id) < 0) return run();
+        var all = Cfg;
+        Configure(all.AsStill());
+        try { return run(); }
+        finally { Configure(all); }
+    }
+    static void ForClone(string id, Action run) => ForClone(id, () => { run(); return true; });
+
     internal static string AssetRoot => Cfg.AssetRoot;
     internal static int Slots => Cfg.Kind == EchoKind.Still ? 1 : Cfg.Slots;
-    internal static float TakeSeconds => (float)Slots / SamplesPerSecond;
+    internal static float TakeSeconds => Cfg.Kind == EchoKind.Reel ? ReelPoses * ReelPoseSeconds : (float)Slots / SamplesPerSecond;
+    internal const float SyncSeconds = 1.2f;
+    internal static bool ShortTake => TakeSeconds < SyncSeconds;
     internal static float SeamSeconds
     {
         get
         {
+            if (Cfg.Kind == EchoKind.Shadow || Cfg.Kind == EchoKind.Reel) return 0f;
             float wanted = Cfg.SeamOverride >= 0f ? Cfg.SeamOverride : Mathf.Min(TakeSeconds * 0.2f, 1.5f);
             return Cfg.StartPoseSeam ? Mathf.Clamp(wanted, 0f, Mathf.Max(0f, TakeSeconds - 1f / SamplesPerSecond)) : wanted;
         }
@@ -273,6 +306,8 @@ public static partial class OCEcho
         public int Index;
         public SkinnedMeshRenderer[] Skins;
         public List<VRCConstraintBase> Snapshot = new List<VRCConstraintBase>();
+        public VRCConstraintBase LookAim, LookOut;
+        public MeshRenderer Bubble;
 
         public string Param(string suffix) => "OCEcho/" + Id + suffix;
     }
@@ -303,11 +338,11 @@ public static partial class OCEcho
 
     internal static EchoPlan PlanFor(Animator animator, Channel[] channels, int existing) => new EchoPlan
     {
-        Kind = Cfg.Kind, Clones = Cfg.Ids.Length, Poses = Slots, Rate = SamplesPerSecond,
+        Kind = Cfg.Kind, Clones = Cfg.Ids.Length, StillClones = Cfg.FrozenIds.Length, Poses = Slots, Rate = SamplesPerSecond,
         BodyChannels = channels.Count(c => !IsFinger(c.Bone)), Hands = HandsMode, FingerJoints = FingerJointCount(animator),
         FingerProximals = FingerJoints().Count(b => IsFingerBase(b) && animator.GetBoneTransform(b)),
         Smooth = Cfg.SmoothToggle, Swap = Cfg.Swap,
-        ForeignBody = Cfg.Ghost, Sized = Cfg.Sized, DrivenBones = Cfg.Ghost ? DrivenHumanBones(animator, channels).Count(StandInHas) : -1,
+        ForeignBody = Cfg.Ghost, Sized = Cfg.Sized, Heads = Cfg.Heads, DrivenBones = Cfg.Ghost ? DrivenHumanBones(animator, channels).Count(StandInHas) : -1,
         LiveBones = Cfg.Swap ? LiveBones(animator, channels).Length : 0, Existing = existing, SeamSeconds = SeamSeconds
     };
 
@@ -353,16 +388,18 @@ public static partial class OCEcho
     static List<(string path, bool plug, bool baked)> AllSpsPieces(GameObject root)
     {
         var pieces = new List<(string path, bool plug, bool baked)>();
+        var echo = EchoObjects(root.transform).ToArray();
+        bool Counts(Transform t) => !echo.Any(e => t.IsChildOf(e)) && !KeptOutOfUpload(t, root.transform);
         foreach (var c in root.GetComponentsInChildren<MonoBehaviour>(true))
         {
-            if (!c || InEchoObject(root.transform, c.transform)) continue;
+            if (!c) continue;
             string type = c.GetType().FullName;
             bool plug = type == "VF.Component.VRCFuryHapticPlug" || c.GetType().Name == "VRCFuryHapticPlug";
             bool socket = type == "VF.Component.VRCFuryHapticSocket" || c.GetType().Name == "VRCFuryHapticSocket";
-            if (plug || socket) pieces.Add((PathOf(root.transform, c.transform), plug, false));
+            if ((plug || socket) && Counts(c.transform)) pieces.Add((PathOf(root.transform, c.transform), plug, false));
         }
         foreach (var t in root.GetComponentsInChildren<Transform>(true))
-            if (IsSpsBake(t) && t.parent && !InEchoObject(root.transform, t))
+            if (IsSpsBake(t) && t.parent && Counts(t))
                 pieces.Add((PathOf(root.transform, t.parent), IsPlugBake(t), true));
         return pieces;
     }
@@ -383,15 +420,16 @@ public static partial class OCEcho
         var channels = GetChannels(animator);
         int existing = CountConstraints(root);
         int n = Cfg.Ids.Length;
-        int capture = n * Slots * channels.Length;
-        int relays = n * Banks.Length * channels.Length;
-        int outputs = n * channels.Length;
+        int loops = n - Cfg.FrozenIds.Length;
+        int capture = loops * Slots * channels.Length;
+        int relays = loops * Banks.Length * channels.Length;
+        int outputs = loops * channels.Length;
         int liveBones = Cfg.Swap ? LiveBones(animator, channels).Length : 0;
         var budget = EchoBudget.Compute(PlanFor(animator, channels, existing));
         if (budget.Error != null) throw Failed(budget.Error);
         int expected = budget.Authored;
         foreach (var line in budget.Lines) report.AppendLine("OCECHO_BUDGET " + line);
-        report.AppendLine($"OCECHO_CONFIG {Cfg.Label} root='{Cfg.Root}' clones={n} slots={Slots} rate={SamplesPerSecond}/s take={TakeSeconds}s seam={SeamSeconds}s"
+        report.AppendLine($"OCECHO_CONFIG {Cfg.Label} root='{Cfg.Root}' clones={n}{(loops < n ? $" ({n - loops} frozen)" : "")} slots={Slots} rate={SamplesPerSecond}/s take={TakeSeconds}s seam={SeamSeconds}s"
             + $" localOnly={Cfg.LocalOnly} banks=" + string.Join("/", Banks.Select(b => b[0] + ".." + b[b.Length - 1] + "(" + b.Length + ")")));
         report.AppendLine($"OCECHO_CONSTRAINTS existing={existing} anchors={n} slots={capture} relays={relays} outputs={outputs} hipsWorld={n} live={(Cfg.Swap ? liveBones + 1 : 0)} total={expected}");
         if (expected > ConstraintLimit)
@@ -473,11 +511,7 @@ public static partial class OCEcho
         if (source != root)
         {
             if (!sourceAnimator || !sourceAnimator.isHuman) throw Failed("the clone body needs a humanoid Animator (Rig: Humanoid)");
-            foreach (var c in channels)
-            {
-                c.Body = sourceAnimator.GetBoneTransform(c.Bone);
-                if (!c.Body && (!Cfg.Ghost || c.IsHips)) throw Failed("the clone body has no " + c.Bone + " bone");
-            }
+            OntoBody(channels, sourceAnimator);
             report.AppendLine($"OCECHO_BODY {(Cfg.Ghost ? Cfg.BodyName : Cfg.BodyRoot + " from " + Cfg.BodyScene)} (wearer records, this body plays)");
             if (Cfg.Ghost) ghost = MeasureGhost(animator, sourceAnimator, report);
         }
@@ -507,16 +541,29 @@ public static partial class OCEcho
 
         string assets = CreateAssetFolder();
         var hudAssets = CreateHudAssets(assets);
+        var all = Cfg;
         var clones = Cfg.Ids.Select((id, index) =>
         {
-            var clone = BuildClone(root, source, sourceAnimator, channels, armature, skins, physics, id, report);
+            var clone = ForClone(id, () =>
+            {
+                var own = channels;
+                if (!ReferenceEquals(all, Cfg))
+                {
+                    own = GetChannels(animator);
+                    if (source != root) OntoBody(own, sourceAnimator);
+                }
+                return BuildClone(root, source, sourceAnimator, own, armature, skins, physics, id, report);
+            });
             clone.Index = index;
             return clone;
         }).ToArray();
+        BuildHeads(root, animator, channels, clones, report);
+        BuildBubbles(channels, clones, assets);
         Live = Cfg.Swap ? BuildLiveBody(root, animator, channels, armature, skins, physics, clones, report) : null;
-        foreach (var clone in clones) clone.Hud = BuildHud(animator, clone, hudAssets);
-        foreach (var clone in clones) clone.Front = BuildFrontHud(root, animator, clone, hudAssets);
+        foreach (var clone in clones) clone.Hud = ForClone(clone.Id, () => BuildHud(animator, clone, hudAssets));
+        foreach (var clone in clones) clone.Front = ForClone(clone.Id, () => BuildFrontHud(root, animator, clone, hudAssets));
         BuildFx(root, clones, assets, report);
+        ForgetUndo(assets + "/EchoFX.controller");
         var placed = root.GetComponentsInChildren<Transform>(true).Select(t => (t, position: t.localPosition, rotation: t.localRotation, scale: t.localScale)).ToArray();
         animator.Rebind();
         foreach (var (t, position, rotation, scale) in placed)
@@ -533,6 +580,15 @@ public static partial class OCEcho
         if (actual != expected || actual > ConstraintLimit)
             throw Failed($"counted {actual} constraints after generation, expected {expected}");
         report.AppendLine($"OCECHO_AUTHORED_OK constraints={actual} assets={assets}");
+    }
+
+    static void OntoBody(Channel[] channels, Animator body)
+    {
+        foreach (var c in channels)
+        {
+            c.Body = body.GetBoneTransform(c.Bone);
+            if (!c.Body && (!Cfg.Ghost || c.IsHips)) throw Failed("the clone body has no " + c.Bone + " bone");
+        }
     }
 
     static EchoClone BuildClone(GameObject root, GameObject source, Animator sourceAnimator, Channel[] channels, Transform armature,
@@ -613,6 +669,7 @@ public static partial class OCEcho
             return clone;
         }
 
+        var hipsSource = Cfg.Kind == EchoKind.Shadow ? BuildSide(root, id, channels[0].Live) : channels[0].Live;
         var slotRoot = Child(anchor, prefix + "Slots");
         for (int slot = 0; slot < Slots; slot++)
         {
@@ -622,7 +679,7 @@ public static partial class OCEcho
                 var channel = channels[b];
                 var target = Child(frame, channel.Name);
                 clone.Capture[slot, b] = NewBoneConstraint(target, channel.IsHips, !channel.IsHips, false);
-                AddSource(clone.Capture[slot, b], channel.Live, 1f);
+                AddSource(clone.Capture[slot, b], channel.IsHips ? hipsSource : channel.Live, 1f);
                 target.localRotation = channel.IsHips
                     ? Quaternion.Inverse(anchor.rotation) * channel.Live.rotation : channel.Live.localRotation;
                 if (channel.IsHips) target.localPosition = anchor.InverseTransformPoint(channel.Live.position);
@@ -763,6 +820,7 @@ public static partial class OCEcho
             source.ignoreTransforms.Where(t => t && copies.ContainsKey(t)).Select(t => copies[t]).ToList();
         target.colliders?.Clear();
         target.parameter = "";
+        target.resetWhenDisabled = true;
         if (source.ignoreTransforms != null && source.ignoreTransforms.Count != target.ignoreTransforms.Count)
             report.AppendLine($"OCECHO_PHYSBONE_NOTE {id} {source.name} discarded null or out-of-puppet ignore references");
     }
@@ -837,6 +895,12 @@ public static partial class OCEcho
             curled++;
         }
         return curled;
+    }
+
+    static void ForgetUndo(string controllerPath)
+    {
+        Undo.FlushUndoRecordObjects();
+        foreach (var part in AssetDatabase.LoadAllAssetsAtPath(controllerPath).Where(x => x)) Undo.ClearUndo(part);
     }
 
     static string CreateAssetFolder()

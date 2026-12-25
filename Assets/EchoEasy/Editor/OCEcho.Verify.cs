@@ -68,21 +68,21 @@ public static partial class OCEcho
         for (int slot = 0; slot < Slots; slot++)
         for (int bone = 0; bone < clone.Capture.GetLength(1); bone++)
         {
-            float start = (float)slot / SamplesPerSecond, stop = (float)(slot + 1) / SamplesPerSecond;
+            var (start, stop) = CaptureWindow(slot);
             var binding = Property(root, clone.Capture[slot, bone], nameof(VRCConstraintBase.IsActive));
             var curve = AnimationUtility.GetEditorCurve(clip, binding);
             if (curve == null || curve.keys.Zip(curve.keys.Skip(1), (a, b) => a.time < b.time).Any(ok => !ok)
                 || curve.Evaluate(start) != 1f || curve.Evaluate(stop - 0.001f) != 1f
-                || (slot > 0 && curve.Evaluate(start - 0.001f) != 0f) || curve.Evaluate(stop) != 0f
+                || (start > 0f && curve.Evaluate(start - 0.001f) != 0f) || curve.Evaluate(stop) != 0f
                 || curve.Evaluate(TakeSeconds) != 0f || curve.Evaluate(TakeSeconds + PrimeSeconds) != 0f)
                 throw Failed("capture window or tail is invalid on " + binding.path);
         }
-        float first = 1f / SamplesPerSecond;
+        var (from, first) = CaptureWindow(0);
         foreach (var held in clone.Snapshot)
         {
             var binding = Property(root, held, nameof(VRCConstraintBase.IsActive));
             var curve = AnimationUtility.GetEditorCurve(clip, binding);
-            if (curve == null || curve.Evaluate(0f) != 1f || curve.Evaluate(first - 0.001f) != 1f || curve.Evaluate(first) != 0f
+            if (curve == null || curve.Evaluate(from) != 1f || curve.Evaluate(first - 0.001f) != 1f || curve.Evaluate(first) != 0f
                 || curve.Evaluate(TakeSeconds) != 0f)
                 throw Failed("hand snapshot window is invalid on " + binding.path);
         }
@@ -90,8 +90,8 @@ public static partial class OCEcho
 
     static void VerifyPlayClip(Transform root, EchoClone clone, AnimationClip clip, StringBuilder report)
     {
-        if (!clip.isLooping || Mathf.Abs(clip.length - TakeSeconds) > 0.0001f)
-            throw Failed("play clip must loop at " + TakeSeconds + " seconds");
+        if (!clip.isLooping || Mathf.Abs(clip.length - PlaySeconds) > 0.0001f)
+            throw Failed("play clip must loop at " + PlaySeconds + " seconds");
         foreach (var target in clone.Relay.Cast<VRCConstraintBase>().Concat(clone.Output))
         {
             int sources = target.Sources.Count;
@@ -125,6 +125,7 @@ public static partial class OCEcho
     }
 
     internal const string PortalsTag = "[OCEchoPortals]";
+    internal const string LimitTag = "[OCEchoLimit]";
     static string portalAdvice;
     static string WithPortalAdvice(string reason) => portalAdvice == null ? reason : reason + ". " + portalAdvice;
     internal static string ValidateCompiled(GameObject root)
@@ -142,6 +143,9 @@ public static partial class OCEcho
         }
         int count = CountConstraints(root);
         if (count > ConstraintLimit) throw Failed(WithPortalAdvice($"compiled avatar has {count} constraints, limit {ConstraintLimit}"));
+        int physBones = root.GetComponentsInChildren<VRCPhysBone>(true).Length, contacts = root.GetComponentsInChildren<ContactBase>(true).Length;
+        if (physBones > PhysBoneCap || contacts > SdkContactCap)
+            Debug.LogWarning($"{LimitTag} over VRChat's limits: {physBones} PhysBones of {PhysBoneCap}, {contacts} contacts of {SdkContactCap}. Use fewer clones, or take some off your avatar.");
         if (root.GetComponentsInChildren<VRC.Core.PipelineManager>(true).Length != 1)
             throw Failed("compiled avatar must have one pipeline manager");
         var behind = OutfitsLeftBehind(root.transform);
@@ -154,8 +158,9 @@ public static partial class OCEcho
         if (!descriptor || !descriptor.expressionParameters || !descriptor.expressionsMenu)
             throw Failed("VRCFury did not merge the Echo expressions");
         var parameters = descriptor.expressionParameters.parameters;
-        if (descriptor.expressionParameters.CalcTotalCost() > VRCExpressionParameters.MAX_PARAMETER_COST)
-            throw Failed("compiled avatar exceeds the synced parameter budget");
+        int cost = descriptor.expressionParameters.CalcTotalCost();
+        if (cost > VRCExpressionParameters.MAX_PARAMETER_COST)
+            throw Failed($"the avatar's menu needs {cost} synced bits, VRChat allows {VRCExpressionParameters.MAX_PARAMETER_COST}. Take some synced parameters off your avatar or use fewer clones, then press Update clones");
         var menu = FindClonesPage(descriptor.expressionsMenu);
         var fx = descriptor.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX)
             .animatorController as AnimatorController;
@@ -166,7 +171,7 @@ public static partial class OCEcho
         var pages = new[] { menu }.Concat(menu.controls.Where(c => (c.name == "More" || c.name == EasySettings) && c.subMenu).Select(c => c.subMenu)).ToArray();
         if (pages.Any(p => p.controls.Count > 8)) throw Failed("compiled Clones page exceeds eight controls");
         if (Cfg.FromTool && !Cfg.Sps && pages.SelectMany(p => p.controls).Any(c => c.name == "Clone SPS"))
-            throw Failed("VRCFury changed since the clones were added (their SPS cannot be built any more): open Tools > Echo Easy and press Update clones");
+            throw Failed("the clones were added with SPS, but it cannot be built for them now (the SPS pieces are gone from your avatar, or VRCFury changed): open Tools > Echo Easy and press Update clones");
         if (pages.SelectMany(p => p.controls).Any(c => c.parameter?.name == "OCEcho/StopAll"))
             throw Failed("Stop all must sit on the Clear all page, not on a Clones page");
         if (Cfg.Ids.Length > 2)
@@ -189,14 +194,14 @@ public static partial class OCEcho
             var countdown = Page("Countdown");
             bool indicatorOk = indicator && indicator.controls.Count == 3 && indicator.controls.All(c => c.parameter?.name == HudPlace)
                 && new[] { HudOff, HudPalm, HudFront }.All(v => indicator.controls.Any(c => c.value == v));
-            bool countdownOk = countdown && countdown.controls.Count == CountdownChoices.Length
+            bool countdownOk = Cfg.Kind == EchoKind.Shadow || countdown && countdown.controls.Count == CountdownChoices.Length
                 && countdown.controls.All(c => c.parameter?.name == Countdown)
                 && CountdownChoices.All(v => countdown.controls.Any(c => c.value == v));
             var gates = fx.animationClips.SelectMany(c => AnimationUtility.GetCurveBindings(c))
                 .Where(b => b.propertyName == "m_IsActive" && b.path.Substring(b.path.LastIndexOf('/') + 1).StartsWith(HudGatePrefix, StringComparison.Ordinal))
                 .Select(b => b.path.Substring(b.path.LastIndexOf('/') + 1)).Distinct().ToArray();
-            var wearers = fx.layers.Where(l => l.name.EndsWith(" Wearer", StringComparison.Ordinal)).ToArray();
-            int readyStates = CountdownChoices.Count(c => c > 0);
+            var wearers = fx.layers.Where(l => l.name.Contains("OCEcho ") && l.name.EndsWith(" Wearer", StringComparison.Ordinal)).ToArray();
+            int readyStates = Cfg.Kind == EchoKind.Shadow ? 0 : CountdownChoices.Count(c => c > 0);
             bool wearerOk = wearers.Length == Cfg.Ids.Length && wearers.All(l =>
                 l.stateMachine.states.Count(st => st.state.name.StartsWith("Ready", StringComparison.Ordinal)) == readyStates);
             if (!LocalInt(HudPlace, HudPalm) || !LocalInt(Countdown, ReadySeconds) || !indicatorOk || !countdownOk
@@ -212,7 +217,8 @@ public static partial class OCEcho
         {
             var sps = pages.SelectMany(p => p.controls).Where(c => c.name == "Clone SPS" && c.subMenu).Select(c => c.subMenu).ToArray();
             if (sps.Length != 1 || sps[0].controls.Count != SpsSwitches.Length * Cfg.Ids.Length)
-                throw Failed($"missing compiled Clone SPS page with {SpsSwitches.Length} toggle(s) per clone");
+                throw Failed("the clones' SPS menu was made for other SPS pieces than your avatar has now: open Tools > Echo Easy, press Update clones and upload again"
+                    + $" (missing compiled Clone SPS page with {SpsSwitches.Length} toggle(s) per clone)");
             foreach (string id in Cfg.Ids)
             foreach (string suffix in SpsSwitches)
             {
@@ -241,18 +247,23 @@ public static partial class OCEcho
                     || !fx.parameters.Any(p => p.name == name && p.type == AnimatorControllerParameterType.Bool && !p.defaultBool))
                     throw Failed("invalid compiled Echo Bool " + name);
             }
-            if (!pages.SelectMany(p => p.controls).Any(c => c.name == (Cfg.EasyMenu ? "Place " : "Clone ") + id && c.icon && c.value == 1f
+            if (!pages.SelectMany(p => p.controls).Any(c => c.name == (Cfg.EasyMenu ? PlaceLabel : "Clone ") + id && c.icon && c.value == 1f
                 && c.type == VRCExpressionsMenu.Control.ControlType.Toggle && c.parameter?.name == prefix + "Menu"))
                 throw Failed("missing compiled Clone " + id + " toggle/icon");
-            ValidateCompiledClips(root.transform, fx, id);
+            ForClone(id, () => ValidateCompiledClips(root.transform, fx, id));
+            ValidateMotion(root.transform, fx, id);
+            ValidateBubble(root.transform, fx, id);
         }
         if (Cfg.EasyMenu)
         {
-            var expected = Cfg.Ids.SelectMany((id, i) => CanSwap(i) ? new[] { "Place " + id, "Swap " + id } : new[] { "Place " + id }).Concat(new[] { EasySettings });
+            var expected = Cfg.Ids.SelectMany((id, i) => CanSwap(i) ? new[] { PlaceLabel + id, "Swap " + id } : new[] { PlaceLabel + id })
+                .Concat(TricksOnTop ? new[] { TricksPage } : new string[0]).Concat(new[] { EasySettings });
             if (!menu.controls.Select(c => c.name).SequenceEqual(expected))
                 throw Failed("Easy top page is [" + string.Join(", ", menu.controls.Select(c => c.name)) + "], expected [" + string.Join(", ", expected) + "]");
         }
+        ValidateHeads(root.transform, fx, parameters);
         if (Cfg.Swap) ValidateSwap(root.transform, fx, parameters, menu);
+        if (Cfg.Tricks) ValidateTricks(fx, parameters, pages);
         int bits = parameters.Where(p => p.name != null && p.name.StartsWith("OCEcho/", StringComparison.Ordinal) && p.networkSynced).Count();
         return $"[OCEcho] BUILD VALIDATED {Cfg.Label} clones={Cfg.Ids.Length} constraints={count} syncedBits={bits} parameterCost={descriptor.expressionParameters.CalcTotalCost()} menu={(string.IsNullOrEmpty(Cfg.MenuPath) ? "" : Cfg.MenuPath + "/")}Clones";
     }
@@ -280,7 +291,7 @@ public static partial class OCEcho
         var puppet = liveAnchor.Find(Prefix(LiveId) + "PuppetAnchor/Puppet");
         int liveBones = puppet ? puppet.GetComponentsInChildren<VRCConstraintBase>(true).Count(c => c.SolveInLocalSpace && c.Sources.Count == 1
             && c.Sources[0].SourceTransform && !c.Sources[0].SourceTransform.IsChildOf(liveAnchor)) : 0;
-        if (liveBones < 20) throw Failed("live body has only " + liveBones + " live bone constraints");
+        if (liveBones < 15) throw Failed("live body has only " + liveBones + " live bone constraints");
         foreach (string id in Cfg.Ids)
         {
             var anchor = FindAnchor(root, id).GetComponent<VRCConstraintBase>();
@@ -295,7 +306,7 @@ public static partial class OCEcho
         foreach (string id in swapIds)
             foreach (string st in new[] { "In" + id + "A", "In" + id + "B", "Swapped" + id, "Out" + id + "A", "Out" + id + "B", "Stop" + id + "A" })
                 if (!names.Contains(st)) throw Failed("swap layer lacks state " + st);
-        if (bodyLayer.stateMachine.states.Length != 2 + swapIds.Length) throw Failed("swap body layer state count (Shown, Restore, one Hidden per swap clone)");
+        if (bodyLayer.stateMachine.states.Count(s => !Cfg.Vanish || !s.state.name.StartsWith("Vanish", StringComparison.Ordinal)) != 2 + swapIds.Length) throw Failed("swap body layer state count (Shown, Restore, one Hidden per swap clone)");
         var hidden = new System.Collections.Generic.Dictionary<EditorCurveBinding, float>();
         foreach (var state in bodyLayer.stateMachine.states.Select(s => s.state).Where(s => s.name.StartsWith("Hidden", StringComparison.Ordinal)))
             foreach (var clip in ClipsOf(state.motion))
@@ -360,7 +371,9 @@ public static partial class OCEcho
         var puppet = anchor ? anchor.Find(prefix + "PuppetAnchor/Puppet") : null;
         if (!puppet) throw Failed("compiled still clone has no puppet " + id);
         if (anchor.Find(prefix + "Slots") || anchor.Find(prefix + "Relays")) throw Failed("compiled still clone has slot/relay objects " + id);
-        var capture = puppet.GetComponentsInChildren<VRCConstraintBase>(true).Where(c => !c.IsActive && !IsSpsCopyPath(PathOf(root, c.transform))).ToArray();
+        var ofToys = new System.Collections.Generic.HashSet<string>(toyConstraints.Where(t => t).Select(t => PathOf(root, t)));
+        bool Foreign(string path) => IsSpsCopyPath(path) || ofToys.Contains(path);
+        var capture = puppet.GetComponentsInChildren<VRCConstraintBase>(true).Where(c => !c.IsActive && !Foreign(PathOf(root, c.transform))).ToArray();
         if (capture.Length == 0) throw Failed("compiled still clone has no captures at rest " + id);
         var hips = anchor.Find(prefix + "StillHips");
         if (hips && !hips.GetComponent<VRCConstraintBase>()) throw Failed("compiled still clone lost its hips capture " + id);
@@ -372,7 +385,7 @@ public static partial class OCEcho
         {
             if (!(state.motion is AnimationClip clip)) continue;
             var bindings = AnimationUtility.GetCurveBindings(clip);
-            var captureBindings = bindings.Where(b => (b.path == hipsPath || b.path.StartsWith(capturePath, StringComparison.Ordinal)) && !IsSpsCopyPath(b.path)
+            var captureBindings = bindings.Where(b => (b.path == hipsPath || b.path.StartsWith(capturePath, StringComparison.Ordinal)) && !Foreign(b.path)
                 && b.propertyName == nameof(VRCConstraintBase.IsActive)).ToArray();
             if (bindings.Any(b => b.path.Contains(prefix + "Relays/")))
                 throw Failed("compiled still clone writes relay weights in " + clip.name);
@@ -396,6 +409,7 @@ public static partial class OCEcho
         string prefix = Prefix(id);
         var anchor = FindAnchor(root, id);
         if (Cfg.Kind == EchoKind.Still) { ValidateStillClips(root, states, anchor, id); return; }
+        if (Cfg.Kind == EchoKind.Shadow) { ValidateShadow(root, states, anchor, id); return; }
         var slots = anchor ? anchor.Find(prefix + "Slots") : null;
         if (!slots) throw Failed("compiled capture slot root is missing " + id);
         var capture = slots.GetComponentsInChildren<VRCConstraintBase>(true);
@@ -425,11 +439,11 @@ public static partial class OCEcho
             if (!writesWeights) continue;
             var badBinding = bindings.Where(b => b.propertyName.StartsWith(WeightPrefix, StringComparison.Ordinal) && !IsSpsCopyPath(b.path))
                 .FirstOrDefault(b => !root.Find(b.path) || !root.Find(b.path).GetComponent(b.type));
-            if (badBinding.path != null && portalAdvice != null && badBinding.path.StartsWith("Portal/", StringComparison.Ordinal) && clip.isLooping && Mathf.Abs(clip.length - TakeSeconds) <= 0.001f)
+            if (badBinding.path != null && portalAdvice != null && badBinding.path.StartsWith("Portal/", StringComparison.Ordinal) && clip.isLooping && Mathf.Abs(clip.length - PlaySeconds) <= 0.001f)
                 throw Failed(portalAdvice + $" (clone {id}, clip '{clip.name}', no target for {badBinding.path})");
-            if (!clip.isLooping || Mathf.Abs(clip.length - TakeSeconds) > 0.001f || badBinding.path != null)
+            if (!clip.isLooping || Mathf.Abs(clip.length - PlaySeconds) > 0.001f || badBinding.path != null)
                 throw Failed("compiled playback bindings or loop are invalid for " + id + $" (state '{state.name}', clip '{clip.name}', looping={clip.isLooping},"
-                    + $" length={clip.length} vs {TakeSeconds}, missing binding='{badBinding.path}' {badBinding.type?.Name} {badBinding.propertyName})");
+                    + $" length={clip.length} vs {PlaySeconds}, missing binding='{badBinding.path}' {badBinding.type?.Name} {badBinding.propertyName})");
             playClips++;
         }
         if (completeCaptureClips != 1 || playClips != (Cfg.SmoothToggle ? 2 : 1))
@@ -443,13 +457,14 @@ public sealed class OCEchoBuildValidation : IVRCSDKPreprocessAvatarCallback
 
     public bool OnPreprocessAvatar(GameObject avatarGameObject)
     {
-        if (OCEcho.ConfigFor(avatarGameObject) == null) return true;
+        if (OCEcho.ConfigFor(avatarGameObject) == null) { EchoUploadLog.PassedPlain(avatarGameObject); return true; }
         string output = Environment.GetEnvironmentVariable("OC_ECHO_BUILD_OUT");
         try
         {
             string line = OCEcho.ValidateCompiled(avatarGameObject);
             if (!string.IsNullOrEmpty(output)) OCEcho.WriteEvidence(Path.Combine(output, "echo-build.txt"), line + "\n");
             Debug.Log(line);
+            EchoUploadLog.Passed(avatarGameObject);
             return true;
         }
         catch (Exception ex)

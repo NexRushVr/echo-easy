@@ -77,7 +77,7 @@ public static partial class OCEcho
             Debug.LogWarning($"[OCEcho] {Cfg.Label}: the clones' face does not move: another tool changed your face mesh during the build and the clones' copy no longer matches it ({string.Join(", ", stillFaces)})");
 
         string stillNote = null;
-        var stillIds = Cfg.Kind == EchoKind.Still ? PuppetIds.Where(id => id != LiveId).ToArray() : new string[0];
+        var stillIds = PuppetIds.Where(id => id != LiveId && IsStill(id)).ToArray();
         bool hasVisemes = descriptor.lipSync == VRC.SDKBase.VRC_AvatarDescriptor.LipSyncStyle.VisemeBlendShape && descriptor.VisemeSkinnedMesh
             && descriptor.VisemeSkinnedMesh.sharedMesh && map.ContainsKey(PathOf(root, descriptor.VisemeSkinnedMesh.transform))
             && descriptor.VisemeBlendShapes != null && descriptor.VisemeBlendShapes.Length > 0;
@@ -99,6 +99,8 @@ public static partial class OCEcho
                 if (map[key].Count == 0) map.Remove(key);
             }
         }
+
+        faceFile = null;
 
         var done = new Dictionary<Motion, Motion>();
         int clipsChanged = 0, curvesAdded = 0, copied = 0;
@@ -171,22 +173,24 @@ public static partial class OCEcho
             var names = descriptor.VisemeBlendShapes;
             var shapes = names.Where(n => !string.IsNullOrEmpty(n) && face0.sharedMesh.GetBlendShapeIndex(n) >= 0).Distinct().ToArray();
             EnsureParameter(fx, "Viseme", AnimatorControllerParameterType.Int);
-            bool gate = fx.parameters.Any(p => p.name == "VisemesEnable");
+            bool gate = fx.parameters.Any(p => p.name == "VisemesEnable" && p.type == AnimatorControllerParameterType.Bool);
+            bool AsFloat(string name) => fx.parameters.Any(p => p.name == name && p.type == AnimatorControllerParameterType.Float);
             void VisemeLayer(string layerName, List<string> paths, string viseme, string enable)
             {
                 var machine = AddFaceLayer(fx, layerName);
                 var off = machine.AddState("Off");
                 off.writeDefaultValues = false;
-                off.motion = SaveTemp(folder, VisemeClip("EchoViseme_Off", paths, shapes, null));
+                off.motion = SaveFaceClip(folder, VisemeClip("EchoViseme_Off", paths, shapes, null));
                 machine.defaultState = off;
                 for (int i = 0; i < names.Length && i < 15; i++)
                 {
                     var state = machine.AddState("V" + i.ToString("D2"));
                     state.writeDefaultValues = false;
-                    state.motion = SaveTemp(folder, VisemeClip("EchoViseme_" + i, paths, shapes, names[i]));
+                    state.motion = SaveFaceClip(folder, VisemeClip("EchoViseme_" + i, paths, shapes, names[i]));
                     var t = machine.AddAnyStateTransition(state);
                     t.hasExitTime = false; t.hasFixedDuration = true; t.duration = 0.06f; t.canTransitionToSelf = false;
-                    t.AddCondition(AnimatorConditionMode.Equals, i, viseme);
+                    if (AsFloat(viseme)) { t.AddCondition(AnimatorConditionMode.Greater, i - 0.5f, viseme); t.AddCondition(AnimatorConditionMode.Less, i + 0.5f, viseme); }
+                    else t.AddCondition(AnimatorConditionMode.Equals, i, viseme);
                     if (gate) t.AddCondition(AnimatorConditionMode.If, 0f, enable);
                 }
                 if (gate)
@@ -240,10 +244,10 @@ public static partial class OCEcho
             AnimationUtility.SetAnimationClipSettings(blink, settings);
             var openState = machine.AddState("Open");
             openState.writeDefaultValues = false;
-            openState.motion = SaveTemp(folder, open);
+            openState.motion = SaveFaceClip(folder, open);
             var blinkState = machine.AddState("Blink");
             blinkState.writeDefaultValues = false;
-            blinkState.motion = SaveTemp(folder, blink);
+            blinkState.motion = SaveFaceClip(folder, blink);
             machine.defaultState = gate ? openState : blinkState;
             if (gate)
             {
@@ -257,6 +261,7 @@ public static partial class OCEcho
             blinkNote = $"{shape} x {paths.Count} puppets" + (gate ? " (off while EyeTrackingActive)" : "");
         }
 
+        if (faceFile) { EditorUtility.SetDirty(faceFile); AssetDatabase.SaveAssetIfDirty(faceFile); faceFile = null; }
         EditorUtility.SetDirty(fx);
         AssetDatabase.SaveAssets();
         return $"[OCEchoFace] {Cfg.Label}: mirrored {curvesAdded} face curves into {clipsChanged} clips ({copied} copied from project assets)"
@@ -272,10 +277,17 @@ public static partial class OCEcho
     {
         string current = AssetDatabase.GetAssetPath(asset);
         if (IsTemp(current)) { if (!string.IsNullOrEmpty(current)) editedInPlace.Add(asset); return asset; }
-        var copy = UnityEngine.Object.Instantiate(asset);
+        var copy = asset is BlendTree tree ? (T)(UnityEngine.Object)TreeCopy(tree) : UnityEngine.Object.Instantiate(asset);
         copy.name = asset.name;
         unsavedCopies.Add((copy, folder + "/EchoFace_" + Sanitize(asset.name) + ".asset"));
         copied++;
+        return copy;
+    }
+
+    static BlendTree TreeCopy(BlendTree tree)
+    {
+        var copy = new BlendTree();
+        EditorUtility.CopySerialized(tree, copy);
         return copy;
     }
 
@@ -308,6 +320,18 @@ public static partial class OCEcho
         uint hash = 2166136261;
         foreach (char c in name) hash = (hash ^ c) * 16777619;
         return safe.Substring(0, 55) + "_" + hash.ToString("x8");
+    }
+
+    static AnimationClip faceFile;
+    static AnimationClip SaveFaceClip(string folder, AnimationClip clip)
+    {
+        if (!faceFile)
+        {
+            faceFile = new AnimationClip { name = "EchoFaceClips" };
+            AssetDatabase.CreateAsset(faceFile, AssetDatabase.GenerateUniqueAssetPath(folder + "/EchoFaceClips.asset"));
+        }
+        AssetDatabase.AddObjectToAsset(clip, faceFile);
+        return clip;
     }
 
     static AnimationClip SaveTemp(string folder, AnimationClip clip)

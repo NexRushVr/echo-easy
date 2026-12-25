@@ -4,6 +4,8 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using VRC.SDK3A.Editor;
+using VRC.SDKBase.Editor;
 using Debug = UnityEngine.Debug;
 
 public static class EchoEasyApi
@@ -32,6 +34,7 @@ public static class EchoEasyApi
         if (e.SpsNote != null) report.lines.Add(e.SpsNote);
         if (e.OptimizerNote != null) report.lines.Add(e.OptimizerNote);
         if (e.NotCopied.Length > 0) report.lines.Add(EchoEasyText.NotCopied(e.NotCopied));
+        if (e.SameName.Length > 0) report.lines.Add(EchoEasyText.SameName(e.SameName));
         var problems = OCEcho.FitProblems(e);
         report.errors.AddRange(problems);
         report.ok = problems.Count == 0;
@@ -47,18 +50,26 @@ public static class EchoEasyApi
         report.contacts = new EchoEasyReport.Counts { total = test.Contacts, cap = OCEcho.SdkContactCap, exact = true };
         report.physBones = new EchoEasyReport.Counts { total = test.PhysBones, cap = OCEcho.PhysBoneCap, exact = true };
         if (e.Budget != null) report.breakdown = e.Budget.Lines.ToList();
+        report.syncedBits = e.SyncedBits;
         report.lines.AddRange(test.Lines);
         report.errors.AddRange(test.Errors.Distinct());
+        report.others = test.Others;
         report.ok = test.Passed;
+        report.reason = test.Reason;
+        if (!report.ok) report.stoppedBy = test.StoppedBy.Length > 0 ? test.StoppedBy : EchoToolNames.Echo;
+        else EchoUploadLog.Solved(root.name);
     });
 
     internal static EchoEasyReport QuickCheckReport(GameObject root) => Run("quick", root, (report, settings) =>
     {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException(EchoEasyText.InPlayMode);
         var quick = OCEcho.QuickCheck(root);
         report.lines.AddRange(quick.Test.Lines);
         report.errors.AddRange(quick.Test.Errors.Distinct());
+        report.others = quick.Test.Others;
+        report.reason = quick.Test.Reason;
         report.ok = quick.Test.Passed;
-        if (!report.ok) return;
+        if (!report.ok) { report.stoppedBy = quick.Test.StoppedBy.Length > 0 ? quick.Test.StoppedBy : EchoToolNames.Echo; return; }
         var e = OCEcho.EstimateFor(root, settings);
         if (e.Error != null) throw new InvalidOperationException(e.Error);
         report.constraints = new EchoEasyReport.Counts { authored = e.Total, buildAdded = e.BuildConstraints, total = e.BuiltTotal, cap = OCEcho.SdkConstraintCap, exact = e.Exact };
@@ -92,7 +103,7 @@ public static class EchoEasyApi
         PhysBonesBase = e.PhysBonesNow + (e.Exact ? s.measuredPhysBones : 0),
         PhysBonesPerClone = e.PhysBonesEach + (e.Exact && e.Sps ? s.measuredSpsPhysBones : 0),
         Sps = e.Sps,
-        Swap = s.swap.Take(Math.Max(0, s.clones)).ToArray(),
+        Swap = s.kind == EchoEasySettings.CloneKind.Shadow ? new bool[0] : s.swap.Take(Math.Max(0, s.clones)).ToArray(),
     };
 
     internal static EchoGoalResult ApplyGoal(EchoEasySettings s, OCEcho.Estimate e, string goal)
@@ -101,12 +112,14 @@ public static class EchoEasyApi
         var result = EchoGoals.Solve(goal, e.Plan, LimitsFor(s, e));
         if (!result.Ok) return result;
         Undo.RecordObject(s, "Echo Easy goal");
-        s.kind = result.Plan.Kind == EchoKind.Still ? EchoEasySettings.CloneKind.Still : EchoEasySettings.CloneKind.Loop;
+        s.kind = (EchoEasySettings.CloneKind)(int)result.Plan.Kind;
+        if (result.Plan.Kind == EchoKind.Shadow) result.Swap = new bool[0];
         s.clones = result.Plan.Clones;
         if (result.Plan.Kind == EchoKind.Loop)
         {
             s.posesPerSecond = result.Plan.Rate;
             s.poses = result.Plan.Poses;
+            s.stillClones = result.Plan.StillClones;
             s.smoothCurve = result.Plan.Smooth;
         }
         for (int i = 0; i < result.Swap.Length; i++)
@@ -130,6 +143,129 @@ public static class EchoEasyApi
         report.lines.Add($"removed {removed} objects");
         report.ok = !OCEcho.IsAdded(root);
     });
+
+    internal static EchoEasyReport MakeReport(GameObject root, string choice, out EchoEasyReport test, Action<string, float> step = null)
+    {
+        EchoEasyReport tested = null;
+        var made = Run("make", root, (report, settings) =>
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException(EchoEasyText.InPlayMode);
+            void Take(EchoEasyReport part)
+            {
+                report.ok = part.ok; report.stoppedBy = part.stoppedBy; report.reason = part.reason; report.settingsJson = part.settingsJson;
+                report.errors.AddRange(part.errors); report.others.AddRange(part.others);
+                report.constraints = part.constraints; report.contacts = part.contacts; report.physBones = part.physBones; report.syncedBits = part.syncedBits;
+            }
+            var e = OCEcho.EstimateFor(root, settings);
+            if (e.Error == null && !e.Exact)
+            {
+                step?.Invoke("Measuring your avatar", 0.1f);
+                var quick = QuickCheckReport(root);
+                e = OCEcho.EstimateFor(root, settings);
+                if (!e.Exact)
+                {
+                    Take(quick);
+                    report.ok = false;
+                    report.lines.Add("stopped while measuring; nothing was added");
+                    return;
+                }
+                report.lines.Add("measured");
+            }
+            if (!string.IsNullOrEmpty(choice))
+            {
+                var result = ApplyChoice(root, settings, choice);
+                if (!result.Ok) { report.errors.Add(result.Why); return; }
+            }
+            var problems = OCEcho.FitProblems(OCEcho.EstimateFor(root, settings));
+            if (problems.Count > 0) { report.errors.AddRange(problems); return; }
+            step?.Invoke("Adding the clones", 0.4f);
+            var added = AddReport(root);
+            if (!added.ok) { Take(added); return; }
+            report.lines.Add("added");
+            step?.Invoke("Test build", 0.6f);
+            tested = TestBuildReport(root);
+            Take(tested);
+            report.lines.Add(tested.ok ? "test build passed" : "test build failed");
+        });
+        test = tested;
+        return made;
+    }
+
+    static EchoGoalResult ApplyChoice(GameObject root, EchoEasySettings settings, string choice) =>
+        EchoSetup.Find(choice) != null ? ApplySetup(root, settings, choice) : ApplyGoal(settings, OCEcho.EstimateFor(root, settings), choice);
+
+    internal static EchoGoalResult ApplySetup(GameObject root, EchoEasySettings s, string key)
+    {
+        var setup = EchoSetup.Find(key);
+        if (setup == null) return new EchoGoalResult { Ok = false, Why = "unknown setup " + key };
+        if (setup.Swap && s.cloneBody) return new EchoGoalResult { Ok = false, Why = "Nothing changed: to swap places the clone must have your own body. Clear 'Clone body' first" };
+        Undo.RecordObject(s, "Echo Easy setup");
+        string before = EditorJsonUtility.ToJson(s);
+        s.kind = setup.Kind == EchoKind.Still ? EchoEasySettings.CloneKind.Still : EchoEasySettings.CloneKind.Loop;
+        s.clones = 1; s.stillClones = 0;
+        s.swap = new System.Collections.Generic.List<bool> { setup.Swap };
+        s.cloneSize = setup.Size;
+        s.smoothCurve = false;
+        s.loopBlendSeconds = -1f;
+        s.posesPerSecond = 8;
+        s.poses = 40;
+        var e = OCEcho.EstimateFor(root, s);
+        EchoGoalResult result;
+        if (e.Plan == null) result = new EchoGoalResult { Ok = false, Why = e.Error ?? "no estimate" };
+        else if (setup.Goal != null) result = ApplyGoal(s, e, setup.Goal);
+        else
+        {
+            string blocked = e.Error ?? EchoGoals.Blocker(e.Plan, LimitsFor(s, e));
+            result = blocked == null ? new EchoGoalResult { Ok = true, Plan = e.Plan, Swap = new[] { setup.Swap }, Why = "1 clone" } : new EchoGoalResult { Ok = false, Why = "Nothing fits: " + blocked };
+        }
+        if (!result.Ok) EditorJsonUtility.FromJsonOverwrite(before, s);
+        OCEcho.SaveSettings(s);
+        return result;
+    }
+
+    internal static bool HasUploadId(GameObject root)
+    {
+        var id = root ? root.GetComponent<VRC.Core.PipelineManager>() : null;
+        return id && !string.IsNullOrEmpty(id.blueprintId);
+    }
+
+    internal static GameObject MakeTestCopy(GameObject root)
+    {
+        if (OCEcho.NotInScene(root)) throw new InvalidOperationException(EchoEasyText.NotInScene);
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException(EchoEasyText.InPlayMode);
+        Undo.IncrementCurrentGroup();
+        var copy = UnityEngine.Object.Instantiate(root, root.transform.parent);
+        copy.name = GameObjectUtility.GetUniqueNameForSibling(root.transform.parent, root.name + " - Clones");
+        if (!copy.transform.parent && copy.scene != root.scene) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(copy, root.scene);
+        copy.transform.SetSiblingIndex(root.transform.GetSiblingIndex() + 1);
+        copy.transform.position = root.transform.position + root.transform.right * 1.5f;
+        foreach (var id in copy.GetComponentsInChildren<VRC.Core.PipelineManager>(true)) id.blueprintId = "";
+        copy.SetActive(true);
+        Undo.RegisterCreatedObjectUndo(copy, "Echo Easy test copy");
+        EditorSceneManager.MarkSceneDirty(copy.scene);
+        return copy;
+    }
+
+    internal static bool PickInSdkWindow(GameObject avatar)
+    {
+        if (!VRCSdkControlPanel.window) return false;
+        if (!VRCSdkControlPanel.TryGetBuilder<IVRCSdkAvatarBuilderApi>(out var builder) || builder == null) return false;
+        if (builder.BuildState == SdkBuildState.Building || builder.UploadState == SdkUploadState.Uploading) return false;
+        var page = typeof(VRCSdkControlPanelAvatarBuilder).GetField("_visualRoot", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        if (page == null || !(builder is VRCSdkControlPanelAvatarBuilder) || page.GetValue(builder) == null) return false;
+        return Pick(() => builder.SelectedAvatar, builder.SelectAvatar, avatar);
+    }
+
+    internal static bool Pick<T>(Func<T> picked, Action<T> pick, T avatar) where T : class
+    {
+        try
+        {
+            if (picked()?.Equals(null) != false) return false;
+            pick(avatar);
+            return ReferenceEquals(picked(), avatar);
+        }
+        catch (Exception) { return false; }
+    }
 
     static EchoEasyReport Run(string kind, GameObject root, Action<EchoEasyReport, EchoEasySettings> action)
     {

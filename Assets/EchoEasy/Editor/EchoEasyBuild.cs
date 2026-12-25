@@ -15,7 +15,10 @@ public sealed class EchoEasySettingsReader : IVRCSDKPreprocessAvatarCallback
     public bool OnPreprocessAvatar(GameObject avatarGameObject)
     {
         OCEcho.RememberBuildConfig(avatarGameObject);
+        OCEcho.LeaveClonesOutOnPhones(avatarGameObject);
+        EchoUploadLog.Begin(avatarGameObject, OCEcho.TestRunning, OCEcho.ConfigFor(avatarGameObject)?.FromTool == true);
         OCEcho.RememberOutfits(avatarGameObject);
+        OCEcho.WarnWhenStale(avatarGameObject);
         if (OCEcho.ConfigFor(avatarGameObject)?.FromTool == true) EchoEasyAbout.SkipOptimizers(avatarGameObject);
         return true;
     }
@@ -25,7 +28,7 @@ public sealed class EchoEasyPlugReader : IVRCSDKPreprocessAvatarCallback
 {
     public int callbackOrder => -10001;
 
-    public bool OnPreprocessAvatar(GameObject avatarGameObject) { OCEcho.RememberPlugMeshes(avatarGameObject); return true; }
+    public bool OnPreprocessAvatar(GameObject avatarGameObject) { OCEcho.RememberPlugMeshes(avatarGameObject); OCEcho.RememberCloneCopies(avatarGameObject); return true; }
 }
 
 public sealed class EchoEasyWriteDefaults : IVRCSDKPreprocessAvatarCallback
