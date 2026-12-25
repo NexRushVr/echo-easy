@@ -77,7 +77,7 @@ public static partial class OCEcho
             Debug.LogWarning($"[OCEcho] {Cfg.Label}: the clones' face does not move: another tool changed your face mesh during the build and the clones' copy no longer matches it ({string.Join(", ", stillFaces)})");
 
         string stillNote = null;
-        var stillIds = Cfg.Kind == EchoKind.Still ? PuppetIds.Where(id => id != LiveId).ToArray() : new string[0];
+        var stillIds = PuppetIds.Where(id => id != LiveId && IsStill(id)).ToArray();
         bool hasVisemes = descriptor.lipSync == VRC.SDKBase.VRC_AvatarDescriptor.LipSyncStyle.VisemeBlendShape && descriptor.VisemeSkinnedMesh
             && descriptor.VisemeSkinnedMesh.sharedMesh && map.ContainsKey(PathOf(root, descriptor.VisemeSkinnedMesh.transform))
             && descriptor.VisemeBlendShapes != null && descriptor.VisemeBlendShapes.Length > 0;

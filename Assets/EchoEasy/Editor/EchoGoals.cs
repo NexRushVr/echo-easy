@@ -25,6 +25,7 @@ internal static class EchoGoals
     public static readonly int[] Rates = { 2, 3, 4, 6, 8, 10, 12 };
     public const int MaxClones = 7;
     public const int SmoothMaxPoses = 15;
+    public const int SmoothLimit = 105;
 
     public static bool[] SwapFor(EchoLimits l, int clones) => Enumerable.Range(0, clones)
         .Select(i => i < l.Swap.Length ? l.Swap[i] : l.Swap.Length > 0 && l.Swap[l.Swap.Length - 1]).ToArray();
@@ -36,6 +37,7 @@ internal static class EchoGoals
         {
             if (p.Poses / (float)p.Rate > l.MaxSeconds + 0.0001f) return $"loops are {l.MaxSeconds:0} seconds at most";
             if (EchoBudget.BankCount(p.Poses) > l.MaxBanks) return $"a loop has {l.MaxBanks} relay groups at most";
+            if (p.Smooth && p.Poses > SmoothLimit) return $"the smooth curve fits {SmoothLimit} poses at most";
         }
         var swap = SwapFor(l, p.Clones);
         int swaps = swap.Count(x => x);
@@ -82,7 +84,7 @@ internal static class EchoGoals
     static EchoGoalResult SolveLongest(EchoPlan start, EchoLimits l)
     {
         var p = start.Copy();
-        p.Kind = EchoKind.Loop; p.Clones = 1; p.Smooth = false;
+        p.Kind = EchoKind.Loop; p.Clones = 1; p.StillClones = 0; p.Smooth = false;
         int max = (int)(l.MaxSeconds * p.Rate + 0.0001f);
         for (int poses = max; poses >= 2; poses--)
         {
@@ -105,12 +107,14 @@ internal static class EchoGoals
         for (int clones = 1; clones <= MaxClones; clones++)
         {
             p.Clones = clones;
+            p.StillClones = kind == EchoKind.Still ? 0 : System.Math.Min(start.StillClones, clones - 1);
             stop = Blocker(p, l);
             if (stop != null) break;
             best = clones;
         }
         if (best == 0) { p.Clones = 1; return Fail(start, l, Blocker(p, l)); }
         p.Clones = best;
+        p.StillClones = kind == EchoKind.Still ? 0 : System.Math.Min(start.StillClones, best - 1);
         return Done(p, l, best == MaxClones ? $"{MaxClones} clones is Echo's maximum" : $"{best} clone{(best == 1 ? "" : "s")}; one more: {stop}");
     }
 
@@ -134,4 +138,34 @@ internal static class EchoGoals
         }
         return Fail(start, l, stop);
     }
+}
+
+internal sealed class EchoSetup
+{
+    public string Key, Label, Tip, How;
+    public EchoKind Kind;
+    public string Goal;
+    public float Size = 1f;
+    public bool Swap;
+
+    public static readonly EchoSetup[] All =
+    {
+        new EchoSetup { Key = "decoy", Label = "Decoy", Kind = EchoKind.Still, Swap = true,
+            Tip = "One still clone you can swap places with.",
+            How = "{0} > Place 01 leaves a still you behind. Walk away, then press Swap 01: people see you standing there, and the still one where you really are." },
+        new EchoSetup { Key = "group", Label = "Group photo", Kind = EchoKind.Still, Goal = EchoGoals.Still,
+            Tip = "As many still clones as fit, each with its own pose and face.",
+            How = "{0} > Place 01, take a pose, wait for the countdown. Move over and do the same with the next ones." },
+        new EchoSetup { Key = "crowd", Label = "Tiny crowd", Kind = EchoKind.Still, Goal = EchoGoals.Still, Size = 0.3f,
+            Tip = "As many small still clones as fit, about knee high.",
+            How = "{0} > Place 01, 02 and so on. They stand on the floor where you stood." },
+        new EchoSetup { Key = "giant", Label = "Giant me", Kind = EchoKind.Loop, Goal = EchoGoals.Longest, Size = 3f,
+            Tip = "One looping clone, three times your size.",
+            How = "{0} > Place 01, then move until the recording ends. It needs a high ceiling." },
+        new EchoSetup { Key = "dance", Label = "Dance loop", Kind = EchoKind.Loop, Goal = EchoGoals.Longest,
+            Tip = "One clone your size with the longest recording that fits.",
+            How = "{0} > Place 01, wait for the countdown, then dance until the recording ends. The clone starts over by itself." },
+    };
+
+    public static EchoSetup Find(string key) => All.FirstOrDefault(s => s.Key == key);
 }

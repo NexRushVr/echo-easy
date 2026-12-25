@@ -644,7 +644,7 @@ public static partial class OCEcho
         var wearerHips = animator ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
         string armature = ArmatureNameOf(root);
         int widened = 0;
-        foreach (string id in PuppetIds.Where(id => id == LiveId || Cfg.Kind == EchoKind.Loop))
+        foreach (string id in PuppetIds.Where(id => id == LiveId || !IsStill(id)))
         {
             var anchor = FindAnchor(root, id);
             var puppet = anchor ? anchor.Find(Prefix(id) + "PuppetAnchor/Puppet") : null;

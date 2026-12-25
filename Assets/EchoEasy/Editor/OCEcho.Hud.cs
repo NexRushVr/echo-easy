@@ -197,7 +197,7 @@ public static partial class OCEcho
         {
             SetActive(root, clip, hud.Record, true, length);
             SetActive(root, clip, hud.Seam, false, length);
-            Drain(root, clip, hud.Record, length);
+            DrainRecord(root, clip, hud.Record, length);
         }
         else if (record)
         {

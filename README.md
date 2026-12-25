@@ -4,7 +4,7 @@
 
 Echo Easy is a Unity editor tool for VRChat avatars. You pick how many clones you want and how long they loop, press a
 button, and upload. In VRChat you open the Action Menu, record a few seconds of yourself dancing or posing, and a copy of
-your avatar appears where you stood and keeps playing it back. Everyone in the instance sees it.
+your avatar appears where you stood and keeps playing it back. Everyone who is there sees it.
 
 No paid add-ons, no server, no account. If you can upload an avatar, you can do this.
 
@@ -31,6 +31,20 @@ No paid add-ons, no server, no account. If you can upload an avatar, you can do 
 - **SPS:** with the older VRCFury SPS (tested on VRCFury 1.1437), clones can carry your SPS parts. They start
   switched off: turn them on per clone in the game menu, or tick *Clones start with SPS on* before you add the clones. With
   SPS 3 (newer VRCFury, tested 1.1544) the clones are added without them, and the window says so.
+
+### New in the 0.2.7 beta
+
+Tested in Unity, not yet in VRChat. The new tricks and looks are off until you turn them on.
+
+- **Make my clones:** one button measures your avatar, sets what fits, adds the clones and runs a test build. Five ready-made setups: *Decoy*,
+  *Group photo*, *Tiny crowd*, *Giant me* and *Dance loop*. *Make a test copy* gives you a copy that uploads as a new avatar.
+- **Tricks in the game menu:** *Pocket* (hide a clone, put it down somewhere else), *Vanish* (you are gone for up to 8 seconds, the clone stays), *Hop* and
+  *Reveal* (clones take turns, or appear one by one), *Freeze*, *Half speed* and *Backwards*, and heads that look at you or at a spot.
+- **Looks:** a speech bubble that changes when people come closer; clones that pop up, grow or drop in; clones that slowly grow, turn or creep.
+- **New kinds:** a *Shadow* that does what you did a few seconds ago, a *Pose reel* of four poses, and frozen clones next to looping ones.
+- **Lighter:** clones that are not placed sleep: their hair physics and playback rest until you record one. There is no switch for it; you get it
+  when you press *Update clones*.
+- **When something stops:** the window says in words what stopped an upload, and *Copy for support* makes a text you can post.
 
 ## Requirements
 
@@ -138,7 +152,9 @@ socket sit on the same object, press **Update clones** once first. 0.2.6 is test
   *Update clones*. On 0.2.6, rename it first.
 
 **Not fixed yet, also in the beta:** with two versions of a toy in two folders, both off in Unity when you add the clones, and a separate toggle that
-hides the main mesh, a clone can show only a small part of the toy. Switch one of the two folders on in Unity and press **Update clones**.
+hides the main mesh, a clone can show only a small part of the toy. In Unity, switch on the folder of the
+version that has the hide toggle, leave the other one off, and press **Update clones**. Then press Play and check that the toy is still off on
+your own avatar at the start.
 
 <details>
 <summary>Versions we tested with</summary>
@@ -146,7 +162,7 @@ hides the main mesh, a clone can show only a small part of the toy. Switch one o
 VRCFury 1.1437, 1.1544 and 1.1563 (1.1426 with older Echo Easy versions) · Modular Avatar 1.18.7, 1.19.5 and 1.20.1 · AAO 1.9.26 · Poiyomi Pro 11.0.42 ·
 lilToon 2.3.4 and 2.4.1 · lilycalInventory 1.5.2 · Avatar Menu Creator for MA 1.39.0 · Meshia 3.3.1 · lilNDMFMeshSimplifier 0.3.0 · TexTransTool 1.0.2 ·
 Avatar Compressor 0.9.0 · Floor Adjuster 1.1.2 · GoGo Loco 1.8.6 · Avatar Limb Scaling 1.2.0 · VRCFT templates 7.0.5 ·
-Echo Portals 0.2.6 to 0.2.14
+Echo Portals 0.2.6 to 0.2.15
 
 </details>
 
@@ -173,9 +189,10 @@ delete `Assets/EchoEasy`, then remove and reinstall Echo Easy in ALCOM or VCC.
 
 ## Use it
 
-1. **Tools > Echo Easy**, drag your avatar copy into *Your avatar*, press *Start*.
-2. Press *Quick check*, then a goal (*Longest loop* is a good first one).
-3. Press *Add clones to my avatar*, then *Test build*, wait for "Test build passed", save the scene and upload as usual.
+1. **Tools > Echo Easy**, drag your avatar into *Your avatar*. If it is on VRChat already, press *Make a test copy*: you then work on a copy that
+   uploads as a new avatar instead of replacing yours. Press *Start*.
+2. Pick what you want to do (*Dance loop* is a good first one) and press *Make my clones*. Wait for "Your clones are ready".
+3. Save the scene, check that your copy is the avatar picked in the VRChat SDK window, and upload as usual.
 4. In VRChat: Action Menu > **Clones** > **Place 01**. After the countdown, move until the recording ends. Turn *Place 01* off to
    remove the clone.
 
@@ -197,7 +214,7 @@ tell everyone's game when to record and when to play, and each player's game rec
   second × clones has to fit. A typical avatar gets about 10 seconds at 8 poses a second for one clone. The window shows the
   numbers and won't let you go over.
 - **People who join later don't see a clone you already placed.** Place it again and they will.
-- **Still clones:** the clone type is set for the whole avatar, so one avatar can't mix Still and loop clones. Echo Easy adds
+- **Still clones:** the clone type is set for the whole avatar, but looping clones can have frozen ones next to them (*Of these, frozen*). Echo Easy adds
   no blinking to Still clones (a blink animation in your avatar's own FX still plays). Face parts that follow your voice volume
   or how far you pull a controller trigger stay live. Each Still clone copies the animator layers that move your face, and
   every viewer's game runs those copies, so many Still clones on a face-tracked avatar cost more. A face animation that plays
@@ -231,10 +248,10 @@ tell everyone's game when to record and when to play, and each player's game rec
 
 ## Something wrong?
 
-Open a [GitHub issue](../../issues) with what you did and what happened. *Something wrong? Open the report folder* at the
-bottom of the Echo Easy window shows the tool's reports. **Read them before you post them:** they contain your avatar's name,
-object names, your settings, version numbers and error messages, which can include file paths from your PC. Attach only what
-you are happy to make public.
+Open a [GitHub issue](../../issues) with what you did and what happened. *Copy for support* in the Echo Easy window makes a text you can
+paste there. **Read it before you post it:** names and file paths that Echo Easy finds are replaced, but one can slip through. The raw
+report files (button at the bottom of the window) are not cleaned: they contain your avatar's name, object names, your settings, version
+numbers and error messages, which can include file paths from your PC. Attach only what you are happy to make public.
 
 ## License and credit
 

@@ -571,6 +571,12 @@ public static partial class OCEcho
                 machine.defaultState = off;
                 var tOn = off.AddTransition(on); tOn.hasExitTime = false; tOn.duration = 0f;
                 foreach (string param in needed.Append(toggle)) tOn.AddCondition(AnimatorConditionMode.If, 0f, param);
+                if (Cfg.CanHide)
+                {
+                    NotWhileHidden(off, id);
+                    var hide = on.AddTransition(off); hide.hasExitTime = false; hide.duration = 0f;
+                    hide.AddCondition(AnimatorConditionMode.If, 0f, "OCEcho/" + id + "Rec");
+                }
                 foreach (string param in needed.Append(toggle))
                 {
                     var tOff = on.AddTransition(off); tOff.hasExitTime = false; tOff.duration = 0f;
@@ -731,7 +737,7 @@ public sealed class OCEchoSpsBuild : IVRCSDKPreprocessAvatarCallback
     public bool OnPreprocessAvatar(GameObject avatarGameObject)
     {
         var config = OCEcho.ConfigFor(avatarGameObject);
-        if (config == null || (!config.Sps && !config.Swap)) return true;
+        if (config == null || (!config.Sps && !config.Swap && !config.Vanish)) return true;
         string output = Environment.GetEnvironmentVariable("OC_ECHO_BUILD_OUT");
         try
         {

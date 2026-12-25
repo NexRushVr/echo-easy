@@ -57,15 +57,32 @@ public static partial class OCEcho
         var c = settings.Current();
         c.poses = 0; c.posesPerSecond = 0; c.loopBlendSeconds = 0f; c.menuFolder = "";
         c.clones = 0; c.swap = new List<bool>();
-        c.kind = default; c.smoothCurve = false;
+        c.kind = default; c.stillClones = 0; c.smoothCurve = false;
+        c.pocket = c.speeds = c.decoy = c.hop = false;
         string hidden = string.Join(",", settings.hideOnClones.Where(h => h).Select(h => IdentityOf(h)));
         string pieces = string.Join(",", SpsPieceCounts(root).Select(p => (p.plugs + p.sockets > 1 ? $"{p.plugs}P{p.sockets}S:" : p.plugs == 0 ? "S:" : "P:") + p.path));
         string body = settings.cloneBody ? IdentityOf(settings.cloneBody) : "";
         int constraints = CountConstraints(root) - (IsAdded(root) ? CountEchoConstraints(root) : 0);
         int contacts = root.GetComponentsInChildren<ContactBase>(true).Count(x => !InEchoObject(root.transform, x.transform));
         int physBones = root.GetComponentsInChildren<VRCPhysBone>(true).Count(x => !InEchoObject(root.transform, x.transform));
-        return JsonUtility.ToJson(c) + $"|hide={hidden}|sps={pieces}|body={body}|avatar={constraints}/{contacts}/{physBones}|v={EchoEasySettings.Version}";
+        return WithoutMotionChoices(JsonUtility.ToJson(c)).Replace(",\"pocket\":false,\"speeds\":false,\"decoy\":false,\"hop\":false", "") + $"|hide={hidden}|sps={pieces}|body={body}|avatar={constraints}/{contacts}/{physBones}|v={EchoEasySettings.Version}";
     }
+
+    internal static bool HasLongRec(EchoEasySettings settings)
+    {
+        var fx = string.IsNullOrEmpty(settings.generatedFolder) ? null : AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(settings.generatedFolder + "/EchoFX.controller");
+        return fx && fx.layers.Any(l => l.name.EndsWith(" Wearer", StringComparison.Ordinal) && l.stateMachine.states.Any(s => s.state.name == "Recorded"));
+    }
+
+    internal static bool HasShortTake(GameObject root)
+    {
+        var cfg = ConfigFor(root);
+        return cfg != null && cfg.Kind != EchoKind.Shadow && cfg.Kind != EchoKind.Reel && (cfg.Kind == EchoKind.Still || cfg.FrozenIds.Length > 0 || cfg.Slots / (float)cfg.Rate < SyncSeconds);
+    }
+
+    internal static int BitsOf(EchoConfig cfg) => cfg.Ids.Length * (2 + (cfg.Sps && cfg.SpsPlug ? 1 : 0) + (cfg.Sps && cfg.SpsSockets ? 1 : 0)) + (cfg.Swap ? 8 : 0) + (cfg.SmoothToggle ? 1 : 0) + (cfg.Heads ? 2 : 0) + TrickBits(cfg);
+
+    static string WithoutMotionChoices(string json) => System.Text.RegularExpressions.Regex.Replace(json, ",\"(stillClones|arrival|slowChange|shadowSide|headsTurn|reelHoldSeconds|bubble|bubbleFar|bubbleMiddle|bubbleNear)\":(\"(?:[^\"\\\\]|\\\\.)*\"|[^,}]*)", "");
 
     static string IdentityOf(GameObject o)
     {
@@ -94,6 +111,7 @@ public static partial class OCEcho
                 if (IsSelfBody(root, picked))
                     throw Failed(EchoEasyText.SelfBody);
                 if (cfg.Swap) throw Failed("Swap needs your own body: turn off 'Can swap' or clear the clone body");
+                if (cfg.Kind == EchoKind.Shadow) throw Failed(EchoEasyText.ShadowBody);
                 var bodyAnimator = picked.GetComponent<Animator>();
                 var bodyAvatar = bodyAnimator ? bodyAnimator.avatar : null;
                 if (!bodyAvatar || !bodyAvatar.isHuman) throw Failed("the clone body needs a humanoid Animator (Rig: Humanoid)");
@@ -131,7 +149,7 @@ public static partial class OCEcho
             e.PhysBonesNow = root.GetComponentsInChildren<VRCPhysBone>(true).Count(p => !InEchoObject(root.transform, p.transform));
             e.PhysBonesAfter = e.PhysBonesNow + pbs * (cfg.Ids.Length + (cfg.Swap ? 1 : 0));
             e.ContactsNow = root.GetComponentsInChildren<ContactBase>(true).Count(c => !InEchoObject(root.transform, c.transform));
-            e.SyncedBits = cfg.Ids.Length * 2 + (cfg.Sps ? cfg.Ids.Length * 2 : 0) + (cfg.Swap ? 8 : 0);
+            e.SyncedBits = BitsOf(cfg);
             e.SpsPuppets = cfg.Sps ? cfg.Ids.Length + (cfg.Swap ? 1 : 0) : 0;
             e.Exact = settings.measuredBuildConstraints >= 0 && settings.measuredSpsConstraints >= 0 && settings.measuredKey == MeasuredKey(root, settings);
             if (e.Exact)
@@ -160,7 +178,7 @@ public static partial class OCEcho
         return armature;
     }
 
-    static readonly System.Text.RegularExpressions.Regex AnchorName = new System.Text.RegularExpressions.Regex("^Echo(Live|[0-9][0-9]|[A-Z])_Anchor$");
+    static readonly System.Text.RegularExpressions.Regex AnchorName = new System.Text.RegularExpressions.Regex("^Echo(Live|Look|[0-9][0-9](_Side)?|[A-Z])_Anchor$");
 
     internal static IEnumerable<Transform> EchoObjects(Transform root)
     {
@@ -242,6 +260,7 @@ public static partial class OCEcho
         if (aside) UnityEngine.Object.DestroyImmediate(aside);
         foreach (var part in previousParts) if (part) UnityEngine.Object.DestroyImmediate(part);
         settings.builtVersion = EchoEasySettings.Version;
+        settings.builtWith = EchoEasyAbout.Release;
         settings.builtJson = JsonUtility.ToJson(settings.Current());
         settings.builtMeshes = MeshesForClones(root, settings, true);
         settings.generatedFolder = report.ToString().Split('\n').Select(l => l.Trim())
@@ -267,7 +286,7 @@ public static partial class OCEcho
         }
         var settings = root.GetComponent<EchoEasySettings>();
         foreach (var component in EchoComponents(root, settings).ToArray()) { UnityEngine.Object.DestroyImmediate(component); removed++; }
-        if (settings) { settings.builtVersion = 0; settings.builtJson = ""; settings.generatedFolder = ""; settings.builtMeshes = new List<string>(); SaveSettings(settings); }
+        if (settings) { settings.builtVersion = 0; settings.builtJson = ""; settings.builtWith = ""; settings.generatedFolder = ""; settings.builtMeshes = new List<string>(); SaveSettings(settings); }
         EditorSceneManager.MarkSceneDirty(root.scene);
         return removed;
     }
@@ -336,15 +355,18 @@ public static partial class OCEcho
         public int Constraints, Contacts, PhysBones;
         public List<string> Lines = new List<string>();
         public List<string> Errors = new List<string>();
+        public List<string> Others = new List<string>();
+        public string StoppedBy = "", Reason = "";
     }
 
     static bool quietBuild;
+    internal static bool TestRunning => quietBuild;
     static readonly List<string> quietFailures = new List<string>();
 
     internal static bool BuildFailed(Exception ex)
     {
         Debug.LogException(ex);
-        if (!quietBuild) return false;
+        if (!quietBuild) { EchoUploadLog.EchoStopped(ex.Message.Replace("[OCEcho] FAILED: ", "")); return false; }
         quietFailures.Add(ex.Message.Replace("[OCEcho] FAILED: ", ""));
         return true;
     }
@@ -352,13 +374,14 @@ public static partial class OCEcho
     internal static TestResult TestBuild(GameObject root)
     {
         var result = new TestResult();
-        bool stopped = false;
+        bool stopped = false, sdk = false;
         var copy = UnityEngine.Object.Instantiate(root);
         copy.name = root.name;
+        var errors = new List<(string message, string stack)>();
         void Log(string message, string stack, LogType type)
         {
             if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
-                result.Errors.Add(message.Split('\n')[0]);
+            { result.Errors.Add(EchoUploadLog.FirstLine(message)); errors.Add((message, stack)); }
             else
                 foreach (string line in message.Split('\n'))
                     if (line.StartsWith("[OCEcho", StringComparison.Ordinal) || line.StartsWith("OCECHO_", StringComparison.Ordinal)) result.Lines.Add(line.Trim());
@@ -368,10 +391,13 @@ public static partial class OCEcho
         quietFailures.Clear();
         try
         {
-            bool sdk = VRC.SDKBase.Editor.BuildPipeline.VRCBuildPipelineCallbacks.OnPreprocessAvatar(copy);
+            sdk = VRC.SDKBase.Editor.BuildPipeline.VRCBuildPipelineCallbacks.OnPreprocessAvatar(copy);
             stopped = quietFailures.Count > 0;
             result.Passed = sdk && !stopped;
             result.Lines.Add($"OCECHO_TEST sdk={sdk} echoFailures={quietFailures.Count}");
+            result.Others = EchoUploadLog.Others(errors);
+            if (stopped) result.StoppedBy = EchoToolNames.Echo;
+            else if (!sdk) (result.StoppedBy, result.Reason) = EchoUploadLog.Blame(errors, EchoUploadLog.FullName);
             foreach (string failure in quietFailures)
                 if (!result.Errors.Any(e => e.Contains(failure))) result.Errors.Add(failure);
             result.Constraints = CountConstraints(copy);
@@ -391,7 +417,7 @@ public static partial class OCEcho
         var cfg = FromSettings(root.GetComponent<EchoEasySettings>(), root);
         void Need(bool needed, string prefix, string what)
         {
-            if (needed && !stopped && !result.Lines.Any(l => l.StartsWith(prefix, StringComparison.Ordinal)))
+            if (needed && sdk && !stopped && !result.Lines.Any(l => l.StartsWith(prefix, StringComparison.Ordinal)))
             { result.Passed = false; result.Errors.Add("the " + what + " build step did not run"); }
         }
         if (PhoneBuild && result.Lines.Any(l => l.StartsWith(PhoneTag, StringComparison.Ordinal))) return result;
@@ -400,6 +426,7 @@ public static partial class OCEcho
         Need(true, OutfitToggleTag, "outfit switch");
         Need(cfg != null && cfg.Sps, "[OCEchoSps]", "SPS");
         Need(cfg != null && cfg.Swap, "[OCEchoSwap]", "swap");
+        Need(cfg != null && cfg.Vanish, "[OCEchoSwap]", "vanish");
         Need(true, "[OCEcho] BUILD VALIDATED", "final check");
         return result;
     }
