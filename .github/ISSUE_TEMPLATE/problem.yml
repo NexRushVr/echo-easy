@@ -1,0 +1,60 @@
+name: Report a problem
+description: Something in Echo Easy stops, looks wrong or doesn't do what you expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling us. Short answers are fine, and you can write in your own language.
+
+        **Everything here is public.** Please check your text and pictures for names or file paths you don't want to share.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What did you see, and what did you expect? A picture or short clip helps a lot. You can drag it into this box.
+      placeholder: "Example: my clone shows two jackets, but I only have one on."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do before that?
+      description: The buttons you pressed in Unity, or what you picked in the game menu.
+      placeholder: |
+        1. Pressed Make my clones
+        2. Uploaded
+        3. Placed clone 01 and changed my outfit
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      options:
+        - In Unity, before or during the upload
+        - In VRChat, and I see it myself
+        - In VRChat, but only other people see it
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which Echo Easy version?
+      placeholder: "Example: 0.2.7"
+    validations:
+      required: true
+  - type: textarea
+    id: support
+    attributes:
+      label: Text from "Copy for support"
+      description: |
+        In Unity, open Tools > Echo Easy, pick your avatar and press Copy for support (near the bottom of the window). Read the text that appears, press Copy under it, then paste it here. The button is in 0.2.7 and newer.
+        It fills in your VRCFury, SDK and Unity versions. Names and file paths it finds are replaced, but one can slip through.
+        Older version? Write your VRCFury version here instead.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else on the avatar?
+      description: "Other tools it uses, for example Modular Avatar, AAO, face tracking, GoGo Loco or Echo Portals."

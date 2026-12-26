@@ -46,6 +46,11 @@ Tested in Unity, not yet in VRChat. The new tricks and looks are off until you t
   when you press *Update clones*.
 - **When something stops:** the window says in words what stopped an upload, and *Copy for support* makes a text you can post.
 
+## Goes well with
+
+**[Echo Portals](https://github.com/NexRushVr/echo-portals)** is our other free tool: two portals you place with your own hands and walk
+through. Both work on one avatar. Use Echo Portals 0.2.12 or newer with your clones.
+
 ## Requirements
 
 - A PC VRChat avatar with a humanoid rig, in a Unity project you can already upload from (Unity 2022.3).
@@ -56,7 +61,7 @@ Tested in Unity, not yet in VRChat. The new tricks and looks are off until you t
 
 We put most of these on a test avatar with loop and Still clones, switched its outfit toggles in Unity and compared the clones with
 the avatar. A few (face tracking, Poiyomi, Marshmallow PB) we only checked on a finished avatar. The columns from 0.2.5 on were tested in Unity
-and not in VRChat yet. If something looks different in game, please [tell us](../../issues).
+and not in VRChat yet. If something looks different in game, please [tell us](../../issues/new/choose).
 
 **Get 0.2.7.** The tables hold for 0.2.5 and 0.2.6 too, except for what is listed under *Fixed in 0.2.6* and *Fixed in 0.2.7* below. The 0.2.4 column is there so you can see what
 changes when you update.
@@ -90,7 +95,7 @@ changes when you update.
 | GoGo Loco (VRCFury or Modular Avatar version) | Works | Works |
 | Face tracking (VRCFT templates) | Works. Ears it moves stay still on clones | Works. Ears it moves stay still on clones |
 | Avatar Limb Scaling | Works. Clones keep the arm and leg length from Unity | Works. Clones keep the arm and leg length from Unity |
-| Echo Portals | Add the clones **first**, then Echo Portals. Not with Echo Portals 0.2.7 (see below) | Works, in any order. Use Echo Portals 0.2.12 or newer (see below) |
+| [Echo Portals](https://github.com/NexRushVr/echo-portals) | Add the clones **first**, then Echo Portals. Not with Echo Portals 0.2.7 (see below) | Works, in any order. Use Echo Portals 0.2.12 or newer (see below) |
 | Poiyomi, lilToon | Works | Works |
 | Marshmallow PB | Not tested | Builds, and the body matches you in Unity |
 | SPS with VRCFury 1.1437 (SPS 2) | Clones can carry SPS | Clones can carry SPS (off at start on new setups). Their plug is set up to bend too, and plain mesh toys and sockets your menu moves work |
@@ -170,7 +175,7 @@ toggle hides them through a folder. And when you hide the toy, a clone can keep 
 VRCFury 1.1437, 1.1544 and 1.1563 (1.1426 with older Echo Easy versions) · Modular Avatar 1.18.7, 1.19.5 and 1.20.1 · AAO 1.9.26 · Poiyomi Pro 11.0.42 ·
 lilToon 2.3.4 and 2.4.1 · lilycalInventory 1.5.2 · Avatar Menu Creator for MA 1.39.0 · Meshia 3.3.1 · lilNDMFMeshSimplifier 0.3.0 · TexTransTool 1.0.2 ·
 Avatar Compressor 0.9.0 · Floor Adjuster 1.1.2 · GoGo Loco 1.8.6 · Avatar Limb Scaling 1.2.0 · VRCFT templates 7.0.5 ·
-Echo Portals 0.2.6 to 0.2.15
+Echo Portals 0.2.6 to 0.2.16
 
 </details>
 
@@ -250,13 +255,13 @@ tell everyone's game when to record and when to play, and each player's game rec
 - **Very Poor rank:** clones are a lot of meshes and constraints, so friends may need *Show Avatar*.
 - **PC only.** Not for Quest or phones.
 - **Object names:** Echo Easy finds its own parts by name. Don't name your own objects `OCEchoRig`, `Echo..._Anchor` or
-  `EchoHUD...`, or   *Remove clones* and *Update clones* will treat them as clone parts.
+  `EchoHUD...`, or *Remove clones* and *Update clones* will treat them as clone parts.
 - **Optimizers:** *AAO Trace And Optimize* and *d4rkAvatarOptimizer* would take the clone rig apart, so the upload skips them
   while clones are on.
 
 ## Something wrong?
 
-Open a [GitHub issue](../../issues) with what you did and what happened. *Copy for support* in the Echo Easy window makes a text you can
+[**Report a problem**](../../issues/new/choose): a short form asks what you did and what happened. *Copy for support* in the Echo Easy window makes a text you can
 paste there. **Read it before you post it:** names and file paths that Echo Easy finds are replaced, but one can slip through. The raw
 report files (button at the bottom of the window) are not cleaned: they contain your avatar's name, object names, your settings, version
 numbers and error messages, which can include file paths from your PC. Attach only what you are happy to make public.

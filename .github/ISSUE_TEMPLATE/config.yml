@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Problem with the portals
+    url: https://github.com/NexRushVr/echo-portals/issues
+    about: Echo Portals is its own tool with its own page.
+  - name: Question or idea
+    url: https://x.com/nexrushvr
+    about: Message NexRush on X.
